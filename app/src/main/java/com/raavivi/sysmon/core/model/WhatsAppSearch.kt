@@ -126,6 +126,8 @@ data class WaChatSearchResponse(
     val facetCounts: List<WaFacetCount> = emptyList(),
     /** The owner's trained smart tags the results belong to, most first (never with a count of 0). */
     val tagCounts: List<WaSmartTagCount> = emptyList(),
+    /** The storylines the results belong to, counted without the storyline filter itself so the others stay pickable. */
+    val storylineCounts: List<WaStorylineCount> = emptyList(),
     /** "deep" when the careful reading ran; then [rewrite] says what was read. */
     val mode: String? = null,
     val rewrite: WaRewrite? = null,
@@ -143,9 +145,15 @@ data class WaSimilarResponse(
 @Serializable
 data class WaFacetCount(val name: String = "", val count: Int = 0)
 
-/** One smart tag of [WaChatSearchResponse.tagCounts]: the owner's own tag, and how many results belong to it. Its name is private. */
+/**
+ * One filter chip's count: a smart tag of [WaChatSearchResponse.tagCounts] (the owner's own tag) or a storyline of
+ * [WaChatSearchResponse.storylineCounts], and how many results belong to it. Its name is private.
+ */
 @Serializable
 data class WaSmartTagCount(val id: Long = 0, val name: String = "", val count: Int = 0)
+
+/** A storyline's count: the same wire shape as a tag's (`{id, name, count}`), so the one chip row serves both. */
+typealias WaStorylineCount = WaSmartTagCount
 
 /** One act in a topic card (a kind of speech act); [intensity] is 0..5, [resolved] whether it was settled. */
 @Serializable

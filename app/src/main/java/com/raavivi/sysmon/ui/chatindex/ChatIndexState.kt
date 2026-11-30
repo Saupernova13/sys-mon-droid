@@ -33,6 +33,7 @@ class ChatIndexState(
     val browse = BrowseState(repo, scope, setOff, onMessage)
     val lexicon = LexiconState(repo, scope, setOff)
     val smartTags = SmartTagsState(repo, scope, setOff, onMessage)
+    val storylines = StorylinesState(repo, scope, setOff, onMessage)
 
     private val loaded = mutableSetOf<CiTab>()
 
@@ -54,6 +55,7 @@ class ChatIndexState(
             CiTab.BROWSE -> browse.start()
             CiTab.LEXICON -> lexicon.load()
             CiTab.SMART_TAGS -> smartTags.load()
+            CiTab.STORYLINES -> storylines.load()
             CiTab.STORAGE -> storage.load()
         }
     }
@@ -68,6 +70,7 @@ class ChatIndexState(
             CiTab.BROWSE -> browse.refresh()
             CiTab.LEXICON -> lexicon.load()
             CiTab.SMART_TAGS -> smartTags.load()
+            CiTab.STORYLINES -> storylines.load()
             CiTab.STORAGE -> storage.load()
         }
         // The Overview reads again the next time it is opened.
@@ -81,6 +84,7 @@ class ChatIndexState(
     fun back(): Boolean = when (tab) {
         CiTab.BROWSE -> browse.back()
         CiTab.SMART_TAGS -> smartTags.back()
+        CiTab.STORYLINES -> storylines.back()
         else -> false
     }
 
@@ -89,6 +93,7 @@ class ChatIndexState(
         get() = when (tab) {
             CiTab.BROWSE -> browse.nav.canGoBack
             CiTab.SMART_TAGS -> smartTags.handlesBack
+            CiTab.STORYLINES -> storylines.handlesBack
             else -> false
         }
 }

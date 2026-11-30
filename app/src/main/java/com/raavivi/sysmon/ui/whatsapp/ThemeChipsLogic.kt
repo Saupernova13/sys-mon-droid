@@ -59,3 +59,18 @@ fun themeChipLabel(chip: ThemeChip): String =
 /** A result's own themes as one muted line: up to [THEMES_ON_A_CARD] joined by " · "; null when it has none. */
 fun themesLine(facets: List<String>): String? =
     facets.map { it.trim() }.filter { it.isNotEmpty() }.take(THEMES_ON_A_CARD).joinToString(" · ").ifEmpty { null }
+
+/** What the empty state says and offers when filters are on and nothing matched: [kind] says which Clear it runs. */
+data class EmptyFilterState(val kind: FilterKind, val title: String, val button: String)
+
+/** The filters over the results; [ALL] is "more than one kind is on". */
+enum class FilterKind { THEMES, TAGS, STORYLINES, ALL }
+
+/** The empty state for the filters on; one kind has its own words, more than one kind says "filters". Null with none on. */
+fun emptyFilterState(themes: Boolean, tags: Boolean, storylines: Boolean): EmptyFilterState? = when {
+    listOf(themes, tags, storylines).count { it } > 1 -> EmptyFilterState(FilterKind.ALL, "No conversations match these filters", "Clear filters")
+    tags -> EmptyFilterState(FilterKind.TAGS, "No conversations in these tags", "Clear tags")
+    storylines -> EmptyFilterState(FilterKind.STORYLINES, "No conversations in these storylines", "Clear storylines")
+    themes -> EmptyFilterState(FilterKind.THEMES, "No conversations with these themes", "Clear themes")
+    else -> null
+}

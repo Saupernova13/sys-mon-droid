@@ -43,10 +43,10 @@ internal fun themeRowShown(conv: ConvSearchState): Boolean =
     conv.selectedThemes.isNotEmpty() || (conv.phase == SearchPhase.DONE && conv.themeCounts.isNotEmpty())
 
 /**
- * The filters over the Conversations results: "Your tags" above "Themes", each one scrolling row (8 dp above
- * and below, 16 dp at the sides, 8 dp between chips), one thin progress line under both while a filtered search
- * runs and, under that, the notes (five of either is the most; a picked tag was deleted). Only selected chips
- * use the accent.
+ * The filters over the Conversations results: "Your tags", "Storylines" and "Themes", each one scrolling row
+ * (8 dp above and below, 16 dp at the sides, 8 dp between chips), one thin progress line under them while a
+ * filtered search runs and, under that, the notes (five of any is the most; a picked tag was deleted; a picked
+ * storyline is gone). Only selected chips use the accent.
  */
 @Composable
 internal fun ChipFilters(conv: ConvSearchState, c: ChatColors, modifier: Modifier = Modifier) {
@@ -63,13 +63,22 @@ internal fun ChipFilters(conv: ConvSearchState, c: ChatColors, modifier: Modifie
             conv.tags.dismissCapNote()
         }
     }
-    // 8 dp above and below the pair; none between the rows, whose 48 dp touch targets already leave 16 dp between chips.
+    LaunchedEffect(conv.storylines.capNoteSeq) {
+        if (conv.storylines.capNote) {
+            delay(CAP_NOTE_MS)
+            conv.storylines.dismissCapNote()
+        }
+    }
+    // 8 dp above and below the rows; none between them, whose 48 dp touch targets already leave 16 dp between chips.
     Column(modifier.padding(vertical = 8.dp)) {
         if (tagRowShown(conv)) TagChipsRow(conv, c)
+        if (storylineRowShown(conv)) StorylineChipsRow(conv, c)
         if (themeRowShown(conv)) ThemeChipsRow(conv, c)
         if (conv.filtering) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.inBg)
         if (conv.tags.capNote) FilterNote(TAG_CAP_NOTE, c)
         if (conv.tags.goneNote) FilterNote(TAG_GONE_NOTE, c)
+        if (conv.storylines.capNote) FilterNote(STORYLINE_CAP_NOTE, c)
+        if (conv.storylines.goneNote) FilterNote(STORYLINE_GONE_NOTE, c)
         if (conv.capNote) FilterNote(THEME_CAP_NOTE, c)
     }
 }

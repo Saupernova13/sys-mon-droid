@@ -35,36 +35,36 @@ enum class CardPhase { LOADING, DONE, MISSING, ERROR }
 data class CardSheet(val index: Int, val phase: CardPhase = CardPhase.LOADING, val detail: WaCardDetail? = null)
 
 /**
- * The "Your tags" selection of the Conversations results: the smart tags the results are filtered to (at most
- * [MAX_TAGS]), the counts the last answer brought, the names seen (so a selected tag the answer no longer lists
- * keeps its label), and the two notes under the row. Tag names are private: held here, never logged.
+ * An id-keyed chip selection of the Conversations results ("Your tags", "Storylines"): the items the results are filtered to (at most
+ * [max]), the counts the last answer brought, the names seen (so a selected item the answer no longer lists
+ * keeps its label), and the two notes under the row. Names are private: held here, never logged.
  */
-class TagFilter {
+class IdFilter(private val max: Int) {
     var selected by mutableStateOf<List<Long>>(emptyList())
         private set
 
-    /** How many results belong to each of the owner's tags, as the last answer counted them (most first). */
+    /** How many results belong to each item, as the last answer counted them (most first). */
     var counts by mutableStateOf<List<WaSmartTagCount>>(emptyList())
         private set
 
-    /** The last name seen for each tag id. */
+    /** The last name seen for each id. */
     var names by mutableStateOf<Map<Long, String>>(emptyMap())
         private set
 
-    /** The "Up to 5 tags at once" note is showing; [capNoteSeq] moves with each refused press. */
+    /** The cap note ("Up to 5 ...") is showing; [capNoteSeq] moves with each refused press. */
     var capNote by mutableStateOf(false)
         private set
     var capNoteSeq by mutableStateOf(0)
         private set
 
-    /** "A tag you picked was deleted." stays until the next chip press or a new query. */
+    /** The "picked one is gone" note stays until the next chip press or a new query. */
     var goneNote by mutableStateOf(false)
         private set
 
-    /** Press [id]: true when the selection changed (the search must run again); a sixth tag only raises the cap note. */
+    /** Press [id]: true when the selection changed (the search must run again); one past the cap only raises the cap note. */
     fun press(id: Long): Boolean {
         clearNotes()
-        val t = toggleTag(selected, id)
+        val t = toggleId(selected, id, max)
         if (t.capped) {
             capNote = true
             capNoteSeq++
@@ -75,7 +75,7 @@ class TagFilter {
         return true
     }
 
-    /** Take every tag off; true when there was one. */
+    /** Take every item off; true when there was one. */
     fun clear(): Boolean {
         clearNotes()
         if (selected.isEmpty()) return false
@@ -83,7 +83,7 @@ class TagFilter {
         return true
     }
 
-    /** The server says a picked tag is gone: the whole selection goes and the note says why. */
+    /** The server says a picked item is gone: the whole selection goes and the note says why. */
     fun dropGone() {
         selected = emptyList()
         capNote = false
@@ -153,7 +153,10 @@ class ConvSearchState(
         private set
 
     /** The owner's smart tags the results are filtered to; they belong to [themeQuery] like the themes. */
-    val tags = TagFilter()
+    val tags = IdFilter(MAX_TAGS)
+
+    /** The storylines the results are filtered to (any of them); they belong to [themeQuery] like the tags. */
+    val storylines = IdFilter(MAX_STORYLINES)
 
     /** A filtered search is running: the chips and the list stay on screen meanwhile. */
     var filtering by mutableStateOf(false)
@@ -337,6 +340,7 @@ class ConvSearchState(
         selectedThemes = emptyList()
         themeCounts = emptyList()
         tags.reset()
+        storylines.reset()
         themeQuery = ""
         filtering = false
         capNote = false
@@ -348,26 +352,30 @@ class ConvSearchState(
         pick = PickState()
     }
 
-    /** Search [q]; the same query as the last one keeps its selected themes and tags, a new one starts without. */
+    /** Search [q]; the same query as the last one keeps its selected themes, tags and storylines, a new one starts without. */
     fun run(q: String) {
         val same = q == themeQuery
         val keep = if (same) selectedThemes else emptyList()
         val keepTags = if (same) tags.selected else emptyList()
         val keepNames = if (same) tags.names else emptyMap()
+        val keepStorylines = if (same) storylines.selected else emptyList()
+        val keepStorylineNames = if (same) storylines.names else emptyMap()
         clear()
         if (q.isBlank()) return
         selectedThemes = keep
         tags.reset(keepTags, keepNames)
+        storylines.reset(keepStorylines, keepStorylineNames)
         themeQuery = q
         val mine = resultsEpoch
         phase = SearchPhase.LOADING
         val wantDeep = deep
-        scope.launch { fetch(q, keep, keepTags, mine, wantDeep) }
+        scope.launch { fetch(q, keep, keepTags, keepStorylines, mine, wantDeep) }
     }
 
     /** A tag chip was pressed: the tag joins or leaves the selection and the same query runs again with it. */
     fun pressTag(id: Long) {
         if (themeQuery.isBlank()) return
+        storylines.clearNotes()
         if (tags.press(id)) rerun()
     }
 
@@ -377,12 +385,26 @@ class ConvSearchState(
         if (tags.clear()) rerun()
     }
 
-    /** "Clear filters" on the empty state: no theme and no tag, the same query runs once. */
+    /** A storyline chip was pressed: the storyline joins or leaves the selection and the same query runs again with it. */
+    fun pressStoryline(id: Long) {
+        if (themeQuery.isBlank()) return
+        tags.clearNotes()
+        if (storylines.press(id)) rerun()
+    }
+
+    /** "Clear" on the storyline chips: no storyline selected, the same query runs again. */
+    fun clearStorylines() {
+        if (themeQuery.isBlank()) return
+        if (storylines.clear()) rerun()
+    }
+
+    /** "Clear filters" on the empty state: no theme, tag or storyline, the same query runs once. */
     fun clearFilters() {
         if (themeQuery.isBlank()) return
         capNote = false
         val hadTags = tags.clear()
-        if (selectedThemes.isEmpty() && !hadTags) return
+        val hadStorylines = storylines.clear()
+        if (selectedThemes.isEmpty() && !hadTags && !hadStorylines) return
         selectedThemes = emptyList()
         rerun()
     }
@@ -392,6 +414,7 @@ class ConvSearchState(
         if (themeQuery.isBlank()) return
         capNote = false
         tags.clearNotes()
+        storylines.clearNotes()
         val t = toggleTheme(selectedThemes, name)
         if (t.capped) {
             capNote = true
@@ -407,6 +430,7 @@ class ConvSearchState(
         if (themeQuery.isBlank() || selectedThemes.isEmpty()) return
         capNote = false
         tags.clearNotes()
+        storylines.clearNotes()
         selectedThemes = emptyList()
         rerun()
     }
@@ -424,17 +448,35 @@ class ConvSearchState(
         filtering = true
         val themes = selectedThemes
         val picked = tags.selected
+        val pickedStorylines = storylines.selected
         val wantDeep = deep
-        scope.launch { fetch(q, themes, picked, mine, wantDeep) }
+        scope.launch { fetch(q, themes, picked, pickedStorylines, mine, wantDeep) }
     }
 
-    /** [retried]: this is the one rerun after a tag was found deleted; a second such 400 is shown as an error. */
-    private suspend fun fetch(q: String, themes: List<String>, picked: List<Long>, mine: Int, wantDeep: Boolean, retried: Boolean = false) {
-        val r = repo.chatSearch(q, CONV_LIMIT, themes, picked, wantDeep)
+    /**
+     * [tagsRetried] / [storylinesRetried]: that kind's one rerun after its selection was found gone was already
+     * made; a second such 400 is shown as an error.
+     */
+    private suspend fun fetch(
+        q: String,
+        themes: List<String>,
+        picked: List<Long>,
+        pickedStorylines: List<Long>,
+        mine: Int,
+        wantDeep: Boolean,
+        tagsRetried: Boolean = false,
+        storylinesRetried: Boolean = false,
+    ) {
+        val r = repo.chatSearch(q, CONV_LIMIT, themes, picked, pickedStorylines, wantDeep)
         if (mine != resultsEpoch) return
-        if (r is ApiResult.Err && !retried && picked.isNotEmpty() && isTagGone(r)) {
+        if (r is ApiResult.Err && !tagsRetried && picked.isNotEmpty() && isTagGone(r)) {
             tags.dropGone()
-            fetch(q, themes, emptyList(), mine, wantDeep, retried = true)
+            fetch(q, themes, emptyList(), pickedStorylines, mine, wantDeep, tagsRetried = true, storylinesRetried = storylinesRetried)
+            return
+        }
+        if (r is ApiResult.Err && !storylinesRetried && pickedStorylines.isNotEmpty() && isStorylineGone(r)) {
+            storylines.dropGone()
+            fetch(q, themes, picked, emptyList(), mine, wantDeep, tagsRetried = tagsRetried, storylinesRetried = true)
             return
         }
         filtering = false
@@ -444,6 +486,7 @@ class ConvSearchState(
                 yourCards = r.value.yourCards
                 themeCounts = cleanThemeCounts(r.value.facetCounts)
                 tags.counted(cleanTagCounts(r.value.tagCounts))
+                storylines.counted(cleanStorylineCounts(r.value.storylineCounts))
                 resultsQ = q
                 degraded = r.value.degraded == "keyword"
                 rewrite = if (r.value.mode == "deep") r.value.rewrite ?: WaRewrite() else null

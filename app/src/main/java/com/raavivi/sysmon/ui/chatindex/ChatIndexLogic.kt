@@ -27,7 +27,7 @@ import java.util.Locale
 
 /** The screen's tabs, in order. */
 enum class CiTab(val label: String) {
-    OVERVIEW("Overview"), BROWSE("Browse"), LEXICON("Lexicon"), SMART_TAGS("Smart tags"), STORAGE("Storage")
+    OVERVIEW("Overview"), BROWSE("Browse"), LEXICON("Lexicon"), SMART_TAGS("Smart tags"), STORYLINES("Storylines"), STORAGE("Storage")
 }
 
 // -- overview ---------------------------------------------------------------------------------------

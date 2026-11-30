@@ -18,6 +18,11 @@ import com.raavivi.sysmon.core.model.SmartTag
 import com.raavivi.sysmon.core.model.StCandidates
 import com.raavivi.sysmon.core.model.StPage
 import com.raavivi.sysmon.core.model.StResult
+import com.raavivi.sysmon.core.model.Storyline
+import com.raavivi.sysmon.core.model.StorylineBuild
+import com.raavivi.sysmon.core.model.StorylineEpisodes
+import com.raavivi.sysmon.core.model.StorylineList
+import com.raavivi.sysmon.core.model.WaConvResult
 import com.raavivi.sysmon.core.net.ApiResult
 import com.raavivi.sysmon.ui.chatindex.foldTerm
 
@@ -314,5 +319,79 @@ class FakeChatIndexRepository : ChatIndexRepository {
         val t = tags.firstOrNull { it.id == id } ?: return ApiResult.Err("no such tag", 404)
         if (t.query.isBlank()) return ApiResult.Err("the tag has no search words", 400)
         return ApiResult.Ok(StCandidates(labelled(id, tagCandidates[id].orEmpty()).take(limit)))
+    }
+
+    // -- storylines -----------------------------------------------------------------------------
+
+    val storylineList = mutableListOf<Storyline>()
+    var storylineBuild = StorylineBuild()
+
+    /** Answers the next storylines() reads, one each, then the last one stays; lets a test script a build finishing. */
+    val queuedBuilds = ArrayDeque<StorylineBuild>()
+    var storylinesReadResult: ApiResult.Err? = null
+    var storylineReads = 0
+
+    /** What each storyline's timeline holds; paging slices it the way the server does. */
+    val storylineEpisodeRows = HashMap<Long, List<WaConvResult>>()
+    val episodeCalls = mutableListOf<Pair<Long, Int>>()
+    val renames = mutableListOf<Triple<Long, Long, String>>()
+    val nameResets = mutableListOf<Pair<Long, Long>>()
+    val rebuildCalls = mutableListOf<Boolean>()
+    private var nextStorylineId = 1L
+
+    fun seedStoryline(name: String, owner: Boolean = false, episodes: Int = 3): Storyline {
+        val s = Storyline(
+            id = nextStorylineId++, name = name, nameSource = if (owner) "owner" else "auto", episodes = episodes,
+            chats = 1, firstTs = 1_700_000_000, lastTs = 1_705_000_000,
+        )
+        storylineList += s
+        return s
+    }
+
+    /** Another client renames storyline [id]: its version goes up. */
+    fun bumpStoryline(id: Long) {
+        val i = storylineList.indexOfFirst { it.id == id }
+        storylineList[i] = storylineList[i].copy(version = storylineList[i].version + 1)
+    }
+
+    override suspend fun storylines(): ApiResult<StorylineList> {
+        storylineReads++
+        storylinesReadResult?.let { return it }
+        queuedBuilds.removeFirstOrNull()?.let { storylineBuild = it }
+        return ApiResult.Ok(StorylineList(storylineList.toList(), storylineBuild))
+    }
+
+    override suspend fun storylineEpisodes(id: Long, offset: Int, limit: Int): ApiResult<StorylineEpisodes> {
+        episodeCalls += id to offset
+        if (storylineList.none { it.id == id }) return ApiResult.Err("no such storyline", 404)
+        val all = storylineEpisodeRows[id].orEmpty()
+        return ApiResult.Ok(StorylineEpisodes(total = all.size, results = all.drop(offset).take(limit)))
+    }
+
+    override suspend fun renameStoryline(id: Long, version: Long, name: String): ApiResult<Storyline> {
+        renames += Triple(id, version, name)
+        failure()?.let { return it }
+        val i = storylineList.indexOfFirst { it.id == id }
+        if (i < 0) return ApiResult.Err("no such storyline", 404)
+        if (storylineList[i].version != version) return ApiResult.Err("the storyline changed", 409, "stale")
+        storylineList[i] = storylineList[i].copy(name = name, nameSource = "owner", version = version + 1)
+        return ApiResult.Ok(storylineList[i])
+    }
+
+    override suspend fun resetStorylineName(id: Long, version: Long): ApiResult<Storyline> {
+        nameResets += id to version
+        failure()?.let { return it }
+        val i = storylineList.indexOfFirst { it.id == id }
+        if (i < 0) return ApiResult.Err("no such storyline", 404)
+        if (storylineList[i].version != version) return ApiResult.Err("the storyline changed", 409, "stale")
+        storylineList[i] = storylineList[i].copy(name = "Automatic $id", nameSource = "auto", version = version + 1)
+        return ApiResult.Ok(storylineList[i])
+    }
+
+    override suspend fun rebuildStorylines(full: Boolean): ApiResult<StorylineBuild> {
+        rebuildCalls += full
+        failure()?.let { return it }
+        storylineBuild = StorylineBuild(state = "queued", full = full)
+        return ApiResult.Ok(storylineBuild)
     }
 }

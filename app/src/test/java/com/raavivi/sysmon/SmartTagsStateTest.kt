@@ -566,9 +566,9 @@ class SmartTagsStateTest {
     }
 
     @Test
-    fun `the tab order has smart tags before storage`() {
+    fun `the tab order has smart tags, then storylines, before storage`() {
         assertEquals(
-            listOf("Overview", "Browse", "Lexicon", "Smart tags", "Storage"),
+            listOf("Overview", "Browse", "Lexicon", "Smart tags", "Storylines", "Storage"),
             CiTab.entries.map { it.label },
         )
     }
