@@ -3,6 +3,7 @@ package com.raavivi.sysmon.ui.chatindex
 import com.raavivi.sysmon.core.data.chatindex.ChatIndexError
 import com.raavivi.sysmon.core.data.chatindex.chatIndexErrorOf
 import com.raavivi.sysmon.core.model.ChatOpenRequest
+import com.raavivi.sysmon.core.model.MODEL_UNAVAILABLE
 import com.raavivi.sysmon.core.model.Storyline
 import com.raavivi.sysmon.core.model.StorylineBuild
 import com.raavivi.sysmon.core.model.WaConvResult
@@ -75,9 +76,12 @@ fun isBuilding(b: StorylineBuild): Boolean = b.state == "running" || b.state == 
 fun buildKind(b: StorylineBuild): BuildKind = when {
     b.state == "running" -> BuildKind.RUNNING
     b.state == "queued" -> BuildKind.QUEUED
-    b.error != null -> BuildKind.FAILED
+    b.error != null && !onlyNamingFailed(b) -> BuildKind.FAILED
     else -> BuildKind.IDLE
 }
+
+/** The build worked but the naming model could not start: the names are the words, nothing else failed. */
+private fun onlyNamingFailed(b: StorylineBuild): Boolean = b.error == MODEL_UNAVAILABLE && b.builtAt != null
 
 /** "just now", "1 minute ago", "12 minutes ago", "3 hours ago", "2 days ago". */
 fun agoText(thenSec: Double, nowSec: Double): String {
@@ -95,15 +99,18 @@ private fun storylinesCount(n: Int) = if (n == 1) "1 storyline" else "$n storyli
 
 /**
  * The build bar's one line: "Updating…", "Update queued", "Last update failed (kind)", "Updated 12 minutes ago · 14
- * storylines" (the count only when the build reported one) or "Not built yet".
+ * storylines" (the count only when the build reported one, then "named by the model" when it named some, or "naming
+ * model unavailable") or "Not built yet".
  */
 fun buildLine(b: StorylineBuild, nowSec: Double): String = when {
     b.state == "running" -> "Updating…"
     b.state == "queued" -> "Update queued"
-    b.error != null -> "Last update failed (${b.error})"
+    b.error != null && !onlyNamingFailed(b) -> "Last update failed (${b.error})"
     b.builtAt != null -> buildList {
         add("Updated ${agoText(b.builtAt, nowSec)}")
         b.counts?.let { add(storylinesCount(it.shown)) }
+        if (b.naming == "model" && b.named > 0) add("named by the model")
+        if (onlyNamingFailed(b)) add("naming model unavailable")
     }.joinToString(" · ")
     else -> "Not built yet"
 }
@@ -141,8 +148,11 @@ fun storylineFacts(s: Storyline, zone: ZoneId = ZoneId.systemDefault()): String 
     storylineSpan(s.firstTs, s.lastTs, zone),
 ).filter { it.isNotEmpty() }.joinToString(" · ")
 
-/** The owner gave this name; an automatic one is only its words and reads muted and italic. */
-fun isOwnerName(s: Storyline): Boolean = s.nameSource == "owner"
+/**
+ * The name reads as a name: the owner's, or the one the local model wrote ("Use the automatic name" goes back to the
+ * words). An automatic one is only its words and reads muted and italic.
+ */
+fun isChosenName(s: Storyline): Boolean = s.nameSource == "owner" || s.nameSource == "model"
 
 /** A name that is blank (it should not be) reads as "Storyline <id>". */
 fun storylineTitle(s: Storyline): String = s.name.trim().ifEmpty { "Storyline ${s.id}" }

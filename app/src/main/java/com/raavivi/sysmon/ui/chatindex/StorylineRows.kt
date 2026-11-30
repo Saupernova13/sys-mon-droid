@@ -101,15 +101,18 @@ internal fun BuildBar(s: StorylinesState) {
     }
 }
 
-/** A storyline's name: an owner name in the normal colour, an automatic one muted and italic (it is only its words). */
+/**
+ * A storyline's name: the owner's or the model's in the normal colour, an automatic one muted and italic (it is only
+ * its words).
+ */
 @Composable
 internal fun StorylineName(s: Storyline, large: Boolean, modifier: Modifier = Modifier) {
-    val owner = isOwnerName(s)
+    val chosen = isChosenName(s)
     Text(
         storylineTitle(s),
         style = if (large) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-        color = if (owner) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        fontStyle = if (owner) FontStyle.Normal else FontStyle.Italic,
+        color = if (chosen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        fontStyle = if (chosen) FontStyle.Normal else FontStyle.Italic,
         maxLines = if (large) 3 else 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier,

@@ -105,7 +105,7 @@ private fun StorylineHeader(s: StorylinesState, storyline: Storyline) {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Storyline actions") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; s.startRename() })
-                if (isOwnerName(storyline)) {
+                if (isChosenName(storyline)) {
                     DropdownMenuItem(text = { Text("Use the automatic name") }, onClick = { menu = false; s.resetName() })
                 }
             }

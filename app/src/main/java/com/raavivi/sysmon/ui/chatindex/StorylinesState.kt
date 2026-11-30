@@ -297,10 +297,10 @@ class StorylinesState(
         }
     }
 
-    /** "Use the automatic name": drop the owner's name. */
+    /** "Use the automatic name": drop the owner's or the model's name. */
     fun resetName() {
         val s = open ?: return
-        if (!isOwnerName(s)) return
+        if (!isChosenName(s)) return
         scope.launch {
             when (val r = repo.resetStorylineName(s.id, s.version)) {
                 is ApiResult.Ok -> applyStoryline(r.value)
