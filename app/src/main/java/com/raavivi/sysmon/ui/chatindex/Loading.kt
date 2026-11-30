@@ -144,6 +144,39 @@ class PagedList<T>(
         }
     }
 
+    /**
+     * Read the list again from the first page, as far as [count] rows (a retrained tag), without blanking the
+     * rows showing: they are swapped once the pages are in. A failure keeps what was showing.
+     */
+    fun refreshTo(count: Int) {
+        val mine = ++epoch
+        loadingMore = false
+        moreFailed = false
+        scope.launch {
+            var merged = PageOf<T>(emptyList(), null)
+            var offset = 0
+            while (true) {
+                val r = fetch(offset)
+                if (mine != epoch) return@launch
+                if (r is ApiResult.Err) {
+                    if (isChatSearchOff(r)) onOff()
+                    if (phase != LoadPhase.READY) {
+                        error = loadErrorText(r)
+                        phase = LoadPhase.ERROR
+                    }
+                    return@launch
+                }
+                merged = mergePage(merged.items, (r as ApiResult.Ok).value, offset, key)
+                offset = merged.next ?: break
+                if (merged.items.size >= count) break
+            }
+            items = merged.items
+            next = merged.next
+            phase = LoadPhase.READY
+            error = ""
+        }
+    }
+
     /** Change the rows already read (a saved edit moved a title), keeping their place and the paging. */
     fun update(f: (T) -> T) {
         items = items.map(f)

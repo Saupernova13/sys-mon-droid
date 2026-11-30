@@ -18,7 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,9 +32,9 @@ import com.raavivi.sysmon.ui.common.SectionCard
 import com.raavivi.sysmon.ui.common.rememberContainerViewModel
 
 /**
- * More > Server > Chat index (admin): what chat search has indexed and the private-words glossary, as four tabs:
- * Overview, Browse (chat > sessions > topics > sub-topics, a node's card and messages), Lexicon and Storage.
- * Back steps up a Browse drill-down before it leaves. [onOpenChat] opens the WhatsApp chat at a card's moment.
+ * More > Server > Chat index (admin): what chat search has indexed and the private-words glossary, as five tabs:
+ * Overview, Browse (chat > sessions > topics > sub-topics, a node's card and messages), Lexicon, Smart tags and Storage.
+ * Back steps up a Browse drill-down or an open smart tag before it leaves. [onOpenChat] opens the WhatsApp chat at a card's moment.
  * Everything shown is chat content and is never logged.
  */
 @Composable
@@ -78,7 +78,12 @@ fun ChatIndexScreen(onBack: () -> Unit, onOpenChat: (ChatOpenRequest) -> Unit) {
                 }
             }
         } else {
-            TabRow(selectedTabIndex = st.tab.ordinal, containerColor = MaterialTheme.colorScheme.background) {
+            // Five tabs: scrollable, so each keeps its full label at 360 dp and the chosen one scrolls into view.
+            ScrollableTabRow(
+                selectedTabIndex = st.tab.ordinal,
+                containerColor = MaterialTheme.colorScheme.background,
+                edgePadding = 16.dp,
+            ) {
                 CiTab.entries.forEach { t ->
                     Tab(
                         selected = st.tab == t,
@@ -92,6 +97,7 @@ fun ChatIndexScreen(onBack: () -> Unit, onOpenChat: (ChatOpenRequest) -> Unit) {
                     CiTab.OVERVIEW -> OverviewTab(st)
                     CiTab.BROWSE -> BrowseTab(st.browse, onOpenChat)
                     CiTab.LEXICON -> LexiconTab(st.lexicon)
+                    CiTab.SMART_TAGS -> SmartTagsTab(st.smartTags, snackbar, onOpenChat)
                     CiTab.STORAGE -> StorageTab(st)
                 }
             }

@@ -13,6 +13,9 @@ import com.raavivi.sysmon.core.model.CiStorage
 import com.raavivi.sysmon.core.model.LexEntry
 import com.raavivi.sysmon.core.model.LexRejected
 import com.raavivi.sysmon.core.model.Lexicon
+import com.raavivi.sysmon.core.model.SmartTag
+import com.raavivi.sysmon.core.model.StCandidates
+import com.raavivi.sysmon.core.model.StPage
 import com.raavivi.sysmon.core.net.ApiResult
 
 /**
@@ -59,7 +62,27 @@ interface ChatIndexRepository {
     suspend fun reject(term: String): ApiResult<LexRejected>
     suspend fun unreject(term: String): ApiResult<Unit>
 
+    // -- smart tags ---------------------------------------------------------------------------------
+
+    suspend fun smartTags(): ApiResult<List<SmartTag>>
+
+    /** 400 with the reason; 409 `duplicate` when a tag has that name (any case). */
+    suspend fun addSmartTag(name: String, query: String): ApiResult<SmartTag>
+
+    /** Rename or re-word a tag; [version] is the one the client read (409 `stale`; 409 `duplicate`; 404 gone). */
+    suspend fun saveSmartTag(id: Long, version: Long, name: String, query: String): ApiResult<SmartTag>
+    suspend fun deleteSmartTag(id: Long): ApiResult<Unit>
+
+    /** Answer for conversation [node]: [label] 1 yes, -1 no, 0 take it back. The reply is the tag with new counts. */
+    suspend fun labelSmartTag(id: Long, node: Long, label: Int): ApiResult<SmartTag>
+    suspend fun smartTagMembers(id: Long, offset: Int, limit: Int = TAG_PAGE): ApiResult<StPage>
+    suspend fun smartTagMaybe(id: Long, offset: Int, limit: Int = TAG_PAGE): ApiResult<StPage>
+
+    /** Conversations to label; 400 when the tag has no search words. */
+    suspend fun smartTagCandidates(id: Long, limit: Int = TAG_PAGE): ApiResult<StCandidates>
+
     companion object {
+        const val TAG_PAGE = 20
         const val FAMILIES_PAGE = 50
         const val NODES_PAGE = 100
         const val MESSAGES_PAGE = 50

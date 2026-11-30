@@ -128,6 +128,13 @@ import com.raavivi.sysmon.core.model.LexEntryReq
 import com.raavivi.sysmon.core.model.LexRejected
 import com.raavivi.sysmon.core.model.LexTermReq
 import com.raavivi.sysmon.core.model.Lexicon
+import com.raavivi.sysmon.core.model.SmartTag
+import com.raavivi.sysmon.core.model.SmartTagLabelReq
+import com.raavivi.sysmon.core.model.SmartTagList
+import com.raavivi.sysmon.core.model.SmartTagPutReq
+import com.raavivi.sysmon.core.model.SmartTagReq
+import com.raavivi.sysmon.core.model.StCandidates
+import com.raavivi.sysmon.core.model.StPage
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -658,6 +665,33 @@ interface ApiService {
     /** A DELETE with a JSON body: the term to take back (204; 404 when it is not rejected). */
     @HTTP(method = "DELETE", path = "api/whatsapp/chat-search/lexicon/rejected", hasBody = true)
     suspend fun lexiconUnreject(@Body body: LexTermReq): Response<Unit>
+
+    // Smart tags (admin; 404 "chat search is off" while off).
+    @GET("api/whatsapp/chat-search/smart-tags")
+    suspend fun smartTags(): SmartTagList
+
+    @POST("api/whatsapp/chat-search/smart-tags")
+    suspend fun smartTagAdd(@Body body: SmartTagReq): SmartTag
+
+    /** A 409 `stale` means the tag changed since the body's version; `duplicate` that the name is taken. */
+    @PUT("api/whatsapp/chat-search/smart-tags/{id}")
+    suspend fun smartTagSave(@Path("id") id: Long, @Body body: SmartTagPutReq): SmartTag
+
+    @DELETE("api/whatsapp/chat-search/smart-tags/{id}")
+    suspend fun smartTagDelete(@Path("id") id: Long): Response<Unit>
+
+    /** Answers the tag with its new counts. */
+    @PUT("api/whatsapp/chat-search/smart-tags/{id}/labels")
+    suspend fun smartTagLabel(@Path("id") id: Long, @Body body: SmartTagLabelReq): SmartTag
+
+    @GET("api/whatsapp/chat-search/smart-tags/{id}/members")
+    suspend fun smartTagMembers(@Path("id") id: Long, @Query("limit") limit: Int, @Query("offset") offset: Int): StPage
+
+    @GET("api/whatsapp/chat-search/smart-tags/{id}/maybe")
+    suspend fun smartTagMaybe(@Path("id") id: Long, @Query("limit") limit: Int, @Query("offset") offset: Int): StPage
+
+    @GET("api/whatsapp/chat-search/smart-tags/{id}/candidates")
+    suspend fun smartTagCandidates(@Path("id") id: Long, @Query("limit") limit: Int): StCandidates
 
     // ── Jellyfin ─────────────────────────────────────────────────────────────────
     @GET("api/jellyfin/config")
