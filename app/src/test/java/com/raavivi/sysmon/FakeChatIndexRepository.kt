@@ -14,6 +14,10 @@ import com.raavivi.sysmon.core.model.CiStorage
 import com.raavivi.sysmon.core.model.LexEntry
 import com.raavivi.sysmon.core.model.LexRejected
 import com.raavivi.sysmon.core.model.Lexicon
+import com.raavivi.sysmon.core.model.SmartTag
+import com.raavivi.sysmon.core.model.StCandidates
+import com.raavivi.sysmon.core.model.StPage
+import com.raavivi.sysmon.core.model.StResult
 import com.raavivi.sysmon.core.net.ApiResult
 import com.raavivi.sysmon.ui.chatindex.foldTerm
 
@@ -201,5 +205,114 @@ class FakeChatIndexRepository : ChatIndexRepository {
         failure()?.let { return it }
         if (!rejectedTerms.removeAll { foldTerm(it.term) == foldTerm(term) }) return ApiResult.Err("not rejected", 404)
         return ApiResult.Ok(Unit)
+    }
+
+    // -- smart tags -----------------------------------------------------------------------------
+
+    val tags = mutableListOf<SmartTag>()
+
+    /** What each tag's three lists hold, scripted per tag; paging slices them the way the server does. */
+    val tagMembers = HashMap<Long, List<StResult>>()
+    val tagMaybe = HashMap<Long, List<StResult>>()
+    val tagCandidates = HashMap<Long, List<StResult>>()
+    val tagLabels = HashMap<Long, MutableMap<Long, Int>>()
+    var tagsReadResult: ApiResult.Err? = null
+    var tagsReads = 0
+    val labelCalls = mutableListOf<Triple<Long, Long, Int>>()
+    val memberCalls = mutableListOf<Pair<Long, Int>>()
+    val maybeCalls = mutableListOf<Pair<Long, Int>>()
+    val candidateCalls = mutableListOf<Long>()
+    val addedTags = mutableListOf<Pair<String, String>>()
+    val savedTags = mutableListOf<Triple<Long, Long, Pair<String, String>>>()
+    val deletedTags = mutableListOf<Long>()
+    private var nextTagId = 1L
+
+    fun seedTag(name: String, query: String = ""): SmartTag {
+        val t = SmartTag(id = nextTagId++, name = name, query = query)
+        tags += t
+        return t
+    }
+
+    /** Another client changes tag [id]: its version goes up. */
+    fun bumpTag(id: Long) {
+        val i = tags.indexOfFirst { it.id == id }
+        tags[i] = tags[i].copy(version = tags[i].version + 1)
+    }
+
+    private fun page(all: List<StResult>, offset: Int, limit: Int, trained: Boolean) =
+        StPage(total = all.size, results = all.drop(offset).take(limit), trained = trained)
+
+    override suspend fun smartTags(): ApiResult<List<SmartTag>> {
+        tagsReads++
+        tagsReadResult?.let { return it }
+        return ApiResult.Ok(tags.toList())
+    }
+
+    override suspend fun addSmartTag(name: String, query: String): ApiResult<SmartTag> {
+        addedTags += name to query
+        failure()?.let { return it }
+        if (tags.any { it.name.equals(name, ignoreCase = true) }) return ApiResult.Err("a tag has that name", 409, "duplicate")
+        return ApiResult.Ok(seedTag(name, query))
+    }
+
+    override suspend fun saveSmartTag(id: Long, version: Long, name: String, query: String): ApiResult<SmartTag> {
+        savedTags += Triple(id, version, name to query)
+        failure()?.let { return it }
+        val i = tags.indexOfFirst { it.id == id }
+        if (i < 0) return ApiResult.Err("no such tag", 404)
+        if (tags[i].version != version) return ApiResult.Err("the tag changed", 409, "stale")
+        if (tags.any { it.id != id && it.name.equals(name, ignoreCase = true) }) return ApiResult.Err("a tag has that name", 409, "duplicate")
+        tags[i] = tags[i].copy(name = name, query = query, version = version + 1)
+        return ApiResult.Ok(tags[i])
+    }
+
+    override suspend fun deleteSmartTag(id: Long): ApiResult<Unit> {
+        deletedTags += id
+        failure()?.let { return it }
+        if (!tags.removeAll { it.id == id }) return ApiResult.Err("no such tag", 404)
+        return ApiResult.Ok(Unit)
+    }
+
+    override suspend fun labelSmartTag(id: Long, node: Long, label: Int): ApiResult<SmartTag> {
+        labelCalls += Triple(id, node, label)
+        failure()?.let { return it }
+        val i = tags.indexOfFirst { it.id == id }
+        if (i < 0) return ApiResult.Err("no such tag", 404)
+        val labels = tagLabels.getOrPut(id) { mutableMapOf() }
+        if (label == 0) labels.remove(node) else labels[node] = label
+        val pos = labels.values.count { it == 1 }
+        val trained = pos >= 2
+        tags[i] = tags[i].copy(
+            positives = pos,
+            negatives = labels.values.count { it == -1 },
+            trained = trained,
+            members = if (trained) tagMembers[id].orEmpty().size else 0,
+            maybe = if (trained) tagMaybe[id].orEmpty().size else 0,
+            version = tags[i].version + 1,
+        )
+        return ApiResult.Ok(tags[i])
+    }
+
+    /** A listed row as it reads now: the label the owner gave it. */
+    private fun labelled(id: Long, rows: List<StResult>) =
+        rows.map { it.copy(label = tagLabels[id]?.get(it.nodeId)) }
+
+    override suspend fun smartTagMembers(id: Long, offset: Int, limit: Int): ApiResult<StPage> {
+        memberCalls += id to offset
+        if (tags.none { it.id == id }) return ApiResult.Err("no such tag", 404)
+        return ApiResult.Ok(page(labelled(id, tagMembers[id].orEmpty()), offset, limit, tags.first { it.id == id }.trained))
+    }
+
+    override suspend fun smartTagMaybe(id: Long, offset: Int, limit: Int): ApiResult<StPage> {
+        maybeCalls += id to offset
+        if (tags.none { it.id == id }) return ApiResult.Err("no such tag", 404)
+        return ApiResult.Ok(page(tagMaybe[id].orEmpty(), offset, limit, tags.first { it.id == id }.trained))
+    }
+
+    override suspend fun smartTagCandidates(id: Long, limit: Int): ApiResult<StCandidates> {
+        candidateCalls += id
+        val t = tags.firstOrNull { it.id == id } ?: return ApiResult.Err("no such tag", 404)
+        if (t.query.isBlank()) return ApiResult.Err("the tag has no search words", 400)
+        return ApiResult.Ok(StCandidates(labelled(id, tagCandidates[id].orEmpty()).take(limit)))
     }
 }

@@ -19,6 +19,12 @@ import com.raavivi.sysmon.core.model.LexEntryReq
 import com.raavivi.sysmon.core.model.LexRejected
 import com.raavivi.sysmon.core.model.LexTermReq
 import com.raavivi.sysmon.core.model.Lexicon
+import com.raavivi.sysmon.core.model.SmartTag
+import com.raavivi.sysmon.core.model.SmartTagLabelReq
+import com.raavivi.sysmon.core.model.SmartTagPutReq
+import com.raavivi.sysmon.core.model.SmartTagReq
+import com.raavivi.sysmon.core.model.StCandidates
+import com.raavivi.sysmon.core.model.StPage
 import com.raavivi.sysmon.core.model.toWaMessage
 import com.raavivi.sysmon.core.net.ApiProvider
 import com.raavivi.sysmon.core.net.ApiResult
@@ -88,6 +94,36 @@ class HttpChatIndexRepository(private val api: ApiProvider) : ChatIndexRepositor
             is ApiResult.Ok -> emptyResult(r.value)
             is ApiResult.Err -> r
         }
+
+    override suspend fun smartTags(): ApiResult<List<SmartTag>> =
+        when (val r = safeCall { api.api.smartTags() }) {
+            is ApiResult.Ok -> ApiResult.Ok(r.value.tags)
+            is ApiResult.Err -> r
+        }
+
+    override suspend fun addSmartTag(name: String, query: String): ApiResult<SmartTag> =
+        safeCall { api.api.smartTagAdd(SmartTagReq(name, query)) }
+
+    override suspend fun saveSmartTag(id: Long, version: Long, name: String, query: String): ApiResult<SmartTag> =
+        safeCall { api.api.smartTagSave(id, SmartTagPutReq(version, name, query)) }
+
+    override suspend fun deleteSmartTag(id: Long): ApiResult<Unit> =
+        when (val r = safeCall { api.api.smartTagDelete(id) }) {
+            is ApiResult.Ok -> emptyResult(r.value)
+            is ApiResult.Err -> r
+        }
+
+    override suspend fun labelSmartTag(id: Long, node: Long, label: Int): ApiResult<SmartTag> =
+        safeCall { api.api.smartTagLabel(id, SmartTagLabelReq(node, label)) }
+
+    override suspend fun smartTagMembers(id: Long, offset: Int, limit: Int): ApiResult<StPage> =
+        safeCall { api.api.smartTagMembers(id, limit, offset) }
+
+    override suspend fun smartTagMaybe(id: Long, offset: Int, limit: Int): ApiResult<StPage> =
+        safeCall { api.api.smartTagMaybe(id, limit, offset) }
+
+    override suspend fun smartTagCandidates(id: Long, limit: Int): ApiResult<StCandidates> =
+        safeCall { api.api.smartTagCandidates(id, limit) }
 }
 
 /** The wire page as app messages: each wacli row through [toWaMessage], keeping its `rowid` (0 when absent). */
