@@ -124,6 +124,8 @@ data class WaChatSearchResponse(
     val yourCards: List<WaYourCard> = emptyList(),
     /** How many cards of the pool carry each theme, most first; counts what the filter left. */
     val facetCounts: List<WaFacetCount> = emptyList(),
+    /** The owner's trained smart tags the results belong to, most first (never with a count of 0). */
+    val tagCounts: List<WaSmartTagCount> = emptyList(),
     /** "deep" when the careful reading ran; then [rewrite] says what was read. */
     val mode: String? = null,
     val rewrite: WaRewrite? = null,
@@ -140,6 +142,10 @@ data class WaSimilarResponse(
 /** One theme of [WaChatSearchResponse.facetCounts] and how many conversations carry it. */
 @Serializable
 data class WaFacetCount(val name: String = "", val count: Int = 0)
+
+/** One smart tag of [WaChatSearchResponse.tagCounts]: the owner's own tag, and how many results belong to it. Its name is private. */
+@Serializable
+data class WaSmartTagCount(val id: Long = 0, val name: String = "", val count: Int = 0)
 
 /** One act in a topic card (a kind of speech act); [intensity] is 0..5, [resolved] whether it was settled. */
 @Serializable
