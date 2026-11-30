@@ -443,4 +443,20 @@ class DeepSearchTest {
         assertTrue(lines[1], lines[1].contains("facets=a%2Cb") && !lines[1].contains("mode="))
         assertTrue(lines[2], !lines[2].contains("facets=") && lines[2].contains("mode=deep"))
     }
+
+    @Test
+    fun `storylines are sent as ids beside tags and themes, and not at all when none is picked`() {
+        val lines = requestLines(
+            calls = { repo ->
+                runBlocking {
+                    assertNotNull(repo.chatSearch("night", 20, listOf("a"), listOf(5L), listOf(3L, 7L)))
+                    assertNotNull(repo.chatSearch("night", 20))
+                }
+            },
+            count = 2,
+        )
+        assertEquals(2, lines.size)
+        assertTrue(lines[0], lines[0].contains("storylines=3%2C7") && lines[0].contains("tags=5") && lines[0].contains("facets=a"))
+        assertTrue(lines[1], !lines[1].contains("storylines="))
+    }
 }

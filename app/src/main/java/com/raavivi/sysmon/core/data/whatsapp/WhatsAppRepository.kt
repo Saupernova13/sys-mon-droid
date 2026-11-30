@@ -98,6 +98,7 @@ interface WhatsAppRepository {
         limit: Int,
         themes: List<String> = emptyList(),
         tags: List<Long> = emptyList(),
+        storylines: List<Long> = emptyList(),
         deep: Boolean = false,
     ): ApiResult<WaChatSearchResponse>
     suspend fun chatSearchPick(body: WaPickReq): ApiResult<WaPickCounts>

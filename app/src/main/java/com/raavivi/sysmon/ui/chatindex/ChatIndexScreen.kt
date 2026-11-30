@@ -32,9 +32,9 @@ import com.raavivi.sysmon.ui.common.SectionCard
 import com.raavivi.sysmon.ui.common.rememberContainerViewModel
 
 /**
- * More > Server > Chat index (admin): what chat search has indexed and the private-words glossary, as five tabs:
- * Overview, Browse (chat > sessions > topics > sub-topics, a node's card and messages), Lexicon, Smart tags and Storage.
- * Back steps up a Browse drill-down or an open smart tag before it leaves. [onOpenChat] opens the WhatsApp chat at a card's moment.
+ * More > Server > Chat index (admin): what chat search has indexed and the private-words glossary, as six tabs:
+ * Overview, Browse (chat > sessions > topics > sub-topics, a node's card and messages), Lexicon, Smart tags, Storylines and Storage.
+ * Back steps up a Browse drill-down, an open smart tag or an open storyline before it leaves. [onOpenChat] opens the WhatsApp chat at a card's moment.
  * Everything shown is chat content and is never logged.
  */
 @Composable
@@ -78,7 +78,7 @@ fun ChatIndexScreen(onBack: () -> Unit, onOpenChat: (ChatOpenRequest) -> Unit) {
                 }
             }
         } else {
-            // Five tabs: scrollable, so each keeps its full label at 360 dp and the chosen one scrolls into view.
+            // Six tabs: scrollable, so each keeps its full label at 360 dp and the chosen one scrolls into view.
             ScrollableTabRow(
                 selectedTabIndex = st.tab.ordinal,
                 containerColor = MaterialTheme.colorScheme.background,
@@ -98,6 +98,7 @@ fun ChatIndexScreen(onBack: () -> Unit, onOpenChat: (ChatOpenRequest) -> Unit) {
                     CiTab.BROWSE -> BrowseTab(st.browse, onOpenChat)
                     CiTab.LEXICON -> LexiconTab(st.lexicon)
                     CiTab.SMART_TAGS -> SmartTagsTab(st.smartTags, snackbar, onOpenChat)
+                    CiTab.STORYLINES -> StorylinesTab(st.storylines, onOpenChat)
                     CiTab.STORAGE -> StorageTab(st)
                 }
             }

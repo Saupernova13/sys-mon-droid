@@ -16,6 +16,10 @@ import com.raavivi.sysmon.core.model.Lexicon
 import com.raavivi.sysmon.core.model.SmartTag
 import com.raavivi.sysmon.core.model.StCandidates
 import com.raavivi.sysmon.core.model.StPage
+import com.raavivi.sysmon.core.model.Storyline
+import com.raavivi.sysmon.core.model.StorylineBuild
+import com.raavivi.sysmon.core.model.StorylineEpisodes
+import com.raavivi.sysmon.core.model.StorylineList
 import com.raavivi.sysmon.core.net.ApiResult
 
 /**
@@ -80,6 +84,23 @@ interface ChatIndexRepository {
 
     /** Conversations to label; 400 when the tag has no search words. */
     suspend fun smartTagCandidates(id: Long, limit: Int = TAG_PAGE): ApiResult<StCandidates>
+
+    // -- storylines ---------------------------------------------------------------------------------
+
+    /** The storylines (newest last episode first) and the state of the build behind them. */
+    suspend fun storylines(): ApiResult<StorylineList>
+
+    /** One page of a storyline's conversations in time order; 404 when the storyline is gone. */
+    suspend fun storylineEpisodes(id: Long, offset: Int, limit: Int = TAG_PAGE): ApiResult<StorylineEpisodes>
+
+    /** Rename; [version] is the one the client read (400 with the reason; 409 `stale`; 404 gone). */
+    suspend fun renameStoryline(id: Long, version: Long, name: String): ApiResult<Storyline>
+
+    /** Back to the automatic name; [version] as for [renameStoryline]. */
+    suspend fun resetStorylineName(id: Long, version: Long): ApiResult<Storyline>
+
+    /** Ask for a build now ([full]: group everything again); the answer is the build's state. */
+    suspend fun rebuildStorylines(full: Boolean): ApiResult<StorylineBuild>
 
     companion object {
         const val TAG_PAGE = 20

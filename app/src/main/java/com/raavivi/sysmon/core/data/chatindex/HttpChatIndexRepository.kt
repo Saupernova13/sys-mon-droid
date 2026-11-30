@@ -25,6 +25,12 @@ import com.raavivi.sysmon.core.model.SmartTagPutReq
 import com.raavivi.sysmon.core.model.SmartTagReq
 import com.raavivi.sysmon.core.model.StCandidates
 import com.raavivi.sysmon.core.model.StPage
+import com.raavivi.sysmon.core.model.Storyline
+import com.raavivi.sysmon.core.model.StorylineBuild
+import com.raavivi.sysmon.core.model.StorylineEpisodes
+import com.raavivi.sysmon.core.model.StorylineList
+import com.raavivi.sysmon.core.model.StorylineRebuildReq
+import com.raavivi.sysmon.core.model.StorylineRenameReq
 import com.raavivi.sysmon.core.model.toWaMessage
 import com.raavivi.sysmon.core.net.ApiProvider
 import com.raavivi.sysmon.core.net.ApiResult
@@ -124,6 +130,23 @@ class HttpChatIndexRepository(private val api: ApiProvider) : ChatIndexRepositor
 
     override suspend fun smartTagCandidates(id: Long, limit: Int): ApiResult<StCandidates> =
         safeCall { api.api.smartTagCandidates(id, limit) }
+
+    override suspend fun storylines(): ApiResult<StorylineList> = safeCall { api.api.storylines() }
+
+    override suspend fun storylineEpisodes(id: Long, offset: Int, limit: Int): ApiResult<StorylineEpisodes> =
+        safeCall { api.api.storylineEpisodes(id, limit, offset) }
+
+    override suspend fun renameStoryline(id: Long, version: Long, name: String): ApiResult<Storyline> =
+        safeCall { api.api.storylineRename(id, StorylineRenameReq(version, name)) }
+
+    override suspend fun resetStorylineName(id: Long, version: Long): ApiResult<Storyline> =
+        safeCall { api.api.storylineResetName(id, version) }
+
+    override suspend fun rebuildStorylines(full: Boolean): ApiResult<StorylineBuild> =
+        when (val r = safeCall { api.api.storylineRebuild(StorylineRebuildReq(full)) }) {
+            is ApiResult.Ok -> ApiResult.Ok(r.value.build)
+            is ApiResult.Err -> r
+        }
 }
 
 /** The wire page as app messages: each wacli row through [toWaMessage], keeping its `rowid` (0 when absent). */

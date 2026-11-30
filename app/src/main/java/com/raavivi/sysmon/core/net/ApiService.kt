@@ -135,6 +135,12 @@ import com.raavivi.sysmon.core.model.SmartTagPutReq
 import com.raavivi.sysmon.core.model.SmartTagReq
 import com.raavivi.sysmon.core.model.StCandidates
 import com.raavivi.sysmon.core.model.StPage
+import com.raavivi.sysmon.core.model.StorylineBuildReply
+import com.raavivi.sysmon.core.model.StorylineEpisodes
+import com.raavivi.sysmon.core.model.StorylineList
+import com.raavivi.sysmon.core.model.StorylineRebuildReq
+import com.raavivi.sysmon.core.model.StorylineRenameReq
+import com.raavivi.sysmon.core.model.Storyline
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -562,6 +568,8 @@ interface ApiService {
         @Query("facets") facets: String? = null,
         /** Up to 5 smart tag ids, comma-separated; null (none picked) leaves the URL unchanged. */
         @Query("tags") tags: String? = null,
+        /** Up to 5 storyline ids, comma-separated; null (none picked) leaves the URL unchanged. */
+        @Query("storylines") storylines: String? = null,
         /** "deep" asks for the careful reading of the query; null (instant) leaves the URL unchanged. */
         @Query("mode") mode: String? = null,
     ): Response<WaChatSearchResponse>
@@ -692,6 +700,25 @@ interface ApiService {
 
     @GET("api/whatsapp/chat-search/smart-tags/{id}/candidates")
     suspend fun smartTagCandidates(@Path("id") id: Long, @Query("limit") limit: Int): StCandidates
+
+    // Storylines (admin; 404 "chat search is off" while off).
+    @GET("api/whatsapp/chat-search/storylines")
+    suspend fun storylines(): StorylineList
+
+    @GET("api/whatsapp/chat-search/storylines/{id}/episodes")
+    suspend fun storylineEpisodes(@Path("id") id: Long, @Query("limit") limit: Int, @Query("offset") offset: Int): StorylineEpisodes
+
+    /** Rename; 400 with the reason, 409 `stale`, 404 gone. */
+    @PUT("api/whatsapp/chat-search/storylines/{id}")
+    suspend fun storylineRename(@Path("id") id: Long, @Body body: StorylineRenameReq): Storyline
+
+    /** Back to the automatic name; answers the storyline. */
+    @DELETE("api/whatsapp/chat-search/storylines/{id}/name")
+    suspend fun storylineResetName(@Path("id") id: Long, @Query("version") version: Long): Storyline
+
+    /** 202: the build is queued or running. */
+    @POST("api/whatsapp/chat-search/storylines/rebuild")
+    suspend fun storylineRebuild(@Body body: StorylineRebuildReq): StorylineBuildReply
 
     // ── Jellyfin ─────────────────────────────────────────────────────────────────
     @GET("api/jellyfin/config")

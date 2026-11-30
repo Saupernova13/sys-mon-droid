@@ -78,7 +78,7 @@ internal fun ConversationResults(vm: WhatsAppViewModel, c: ChatColors, modifier:
     val hideKeyboard = rememberHideKeyboard()
     Column(modifier) {
         // Directly above the results: the tag and theme chips (the list below stays while a filtered search runs).
-        if (s.query.isNotBlank() && (tagRowShown(conv) || themeRowShown(conv))) ChipFilters(conv, c)
+        if (s.query.isNotBlank() && (tagRowShown(conv) || storylineRowShown(conv) || themeRowShown(conv))) ChipFilters(conv, c)
         // Pinned like the chips (not in the list): what Deep read from the query stays in view while the results scroll.
         if (s.query.isNotBlank() && conv.deepReply) ReadAsBlock(conv, c)
         Box(Modifier.weight(1f)) {
@@ -93,18 +93,21 @@ internal fun ConversationResults(vm: WhatsAppViewModel, c: ChatColors, modifier:
                     val text = conv.error ?: SEARCH_FAILED
                     ScrollingState { SearchError(text, c, onRetry = if (isRetryableSearchError(text)) s::submit else null) }
                 }
-                conv.results.isEmpty() && conv.yourCards.isEmpty() && (conv.selectedThemes.isNotEmpty() || conv.tags.selected.isNotEmpty()) -> ScrollingState {
+                conv.results.isEmpty() && conv.yourCards.isEmpty() &&
+                    (conv.selectedThemes.isNotEmpty() || conv.tags.selected.isNotEmpty() || conv.storylines.selected.isNotEmpty()) -> ScrollingState {
                     // The next step, not a dead end: with a filter on, an empty answer offers to take it off.
-                    val withThemes = conv.selectedThemes.isNotEmpty()
-                    val withTags = conv.tags.selected.isNotEmpty()
-                    val (title, button, action) = when {
-                        withThemes && withTags -> Triple("No conversations match these filters", "Clear filters", conv::clearFilters)
-                        withTags -> Triple("No conversations in these tags", "Clear tags", conv::clearTags)
-                        else -> Triple("No conversations with these themes", "Clear themes", conv::clearThemes)
+                    val empty = emptyFilterState(
+                        conv.selectedThemes.isNotEmpty(), conv.tags.selected.isNotEmpty(), conv.storylines.selected.isNotEmpty(),
+                    )!!
+                    val action = when (empty.kind) {
+                        FilterKind.ALL -> conv::clearFilters
+                        FilterKind.TAGS -> conv::clearTags
+                        FilterKind.STORYLINES -> conv::clearStorylines
+                        FilterKind.THEMES -> conv::clearThemes
                     }
-                    SearchEmpty(title, "", c) {
+                    SearchEmpty(empty.title, "", c) {
                         TextButton(onClick = action, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text(button, style = chatSecondaryStyle(c.accent, FontWeight.SemiBold))
+                            Text(empty.button, style = chatSecondaryStyle(c.accent, FontWeight.SemiBold))
                         }
                     }
                 }
