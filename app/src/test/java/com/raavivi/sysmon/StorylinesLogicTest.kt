@@ -16,7 +16,7 @@ import com.raavivi.sysmon.ui.chatindex.episodeChat
 import com.raavivi.sysmon.ui.chatindex.episodeRequest
 import com.raavivi.sysmon.ui.chatindex.episodeTitle
 import com.raavivi.sysmon.ui.chatindex.isBuilding
-import com.raavivi.sysmon.ui.chatindex.isOwnerName
+import com.raavivi.sysmon.ui.chatindex.isChosenName
 import com.raavivi.sysmon.ui.chatindex.monthGroups
 import com.raavivi.sysmon.ui.chatindex.storylineFacts
 import com.raavivi.sysmon.ui.chatindex.storylineFailure
@@ -90,9 +90,10 @@ class StorylinesLogicTest {
     }
 
     @Test
-    fun `only an owner name counts as the owner's and a blank one reads as its id`() {
-        assertTrue(isOwnerName(Storyline(nameSource = "owner")))
-        assertFalse(isOwnerName(Storyline(nameSource = "auto")))
+    fun `an owner or model name reads as a name, the words do not, and a blank one reads as its id`() {
+        assertTrue(isChosenName(Storyline(nameSource = "owner")))
+        assertTrue(isChosenName(Storyline(nameSource = "model")))
+        assertFalse(isChosenName(Storyline(nameSource = "auto")))
         assertEquals("Storyline 7", storylineTitle(Storyline(id = 7, name = "  ")))
         assertEquals("Pets", storylineTitle(Storyline(id = 7, name = " Pets ")))
     }
@@ -124,6 +125,26 @@ class StorylinesLogicTest {
         )
         assertEquals("Updated 12 minutes ago · 1 storyline", buildLine(StorylineBuild(builtAt = now - 720, counts = StorylineCounts(1)), now))
         assertEquals("Updated 12 minutes ago", buildLine(StorylineBuild(builtAt = now - 720), now))
+    }
+
+    @Test
+    fun `a build the model named says so and only named ones count`() {
+        val now = 1_000_000.0
+        val built = StorylineBuild(builtAt = now - 720, counts = StorylineCounts(shown = 4))
+        assertEquals("Updated 12 minutes ago · 4 storylines · named by the model", buildLine(built.copy(naming = "model", named = 3), now))
+        assertEquals("Updated 12 minutes ago · 4 storylines", buildLine(built.copy(naming = "model", named = 0), now))
+        assertEquals("Updated 12 minutes ago · 4 storylines", buildLine(built.copy(naming = "terms", named = 0), now))
+    }
+
+    @Test
+    fun `a naming model that could not start leaves a good build, not a failed one`() {
+        val now = 1_000_000.0
+        val built = StorylineBuild(builtAt = now - 720, counts = StorylineCounts(shown = 4), naming = "terms", error = "model_unavailable")
+        assertEquals("Updated 12 minutes ago · 4 storylines · naming model unavailable", buildLine(built, now))
+        assertEquals(BuildKind.IDLE, buildKind(built))
+        // With no good build behind it, it is a failure like any other.
+        assertEquals("Last update failed (model_unavailable)", buildLine(built.copy(builtAt = null), now))
+        assertEquals(BuildKind.FAILED, buildKind(built.copy(builtAt = null)))
     }
 
     @Test

@@ -58,6 +58,20 @@ class StorylinesWireTest {
         ).build
         assertEquals("embedder", failed.error)
         assertEquals(1_706_000_000.0, failed.builtAt!!, 0.0)
+        assertEquals(0, failed.named)
+        assertNull(failed.naming)
+    }
+
+    @Test
+    fun `a model-named storyline and the naming fields of the build decode`() {
+        val l = SysMonJson.decodeFromString(
+            StorylineList.serializer(),
+            """{"storylines":[{"id":5,"name":"Job hunt","name_source":"model","version":2}],
+              |"build":{"state":"idle","built_at":1706000000,"full":false,"counts":{"shown":1},"named":1,"naming":"model","error":null}}""".trimMargin(),
+        )
+        assertEquals("model", l.storylines[0].nameSource)
+        assertEquals(1, l.build.named)
+        assertEquals("model", l.build.naming)
     }
 
     @Test
