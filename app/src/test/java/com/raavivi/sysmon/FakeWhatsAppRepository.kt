@@ -91,6 +91,12 @@ class FakeWhatsAppRepository : WhatsAppRepository {
     /** The themes each chat search carried (empty when none were picked), in call order. */
     val chatSearchThemes = mutableListOf<List<String>>()
 
+    /** The smart tag ids each chat search carried (empty when none were picked), in call order. */
+    val chatSearchTags = mutableListOf<List<Long>>()
+
+    /** What `chatSearch()` answers next, when set: the first is used and removed while any remain (else [chatSearchResult]). */
+    val chatSearchResults = ArrayDeque<ApiResult<WaChatSearchResponse>>()
+
     /** Whether each chat search was deep, in call order. */
     val chatSearchDeep = mutableListOf<Boolean>()
 
@@ -317,11 +323,12 @@ class FakeWhatsAppRepository : WhatsAppRepository {
         return actionResult
     }
 
-    override suspend fun chatSearch(q: String, limit: Int, themes: List<String>, deep: Boolean): ApiResult<WaChatSearchResponse> {
+    override suspend fun chatSearch(q: String, limit: Int, themes: List<String>, tags: List<Long>, deep: Boolean): ApiResult<WaChatSearchResponse> {
         chatSearchQueries += q
         chatSearchThemes.add(themes)
+        chatSearchTags.add(tags)
         chatSearchDeep += deep
-        val result = chatSearchResult
+        val result = chatSearchResults.removeFirstOrNull() ?: chatSearchResult
         chatSearchGate?.await()
         return result
     }

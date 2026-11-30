@@ -43,40 +43,68 @@ internal fun themeRowShown(conv: ConvSearchState): Boolean =
     conv.selectedThemes.isNotEmpty() || (conv.phase == SearchPhase.DONE && conv.themeCounts.isNotEmpty())
 
 /**
- * The theme chips over the Conversations results: the selected themes, Clear, then the rest, in one scrolling
- * row (8 dp above and below, 16 dp at the sides, 8 dp between chips), a thin progress line while a filtered
- * search runs and, under the row, the note that five themes is the most. Only selected chips use the accent.
+ * The filters over the Conversations results: "Your tags" above "Themes", each one scrolling row (8 dp above
+ * and below, 16 dp at the sides, 8 dp between chips), one thin progress line under both while a filtered search
+ * runs and, under that, the notes (five of either is the most; a picked tag was deleted). Only selected chips
+ * use the accent.
  */
 @Composable
-internal fun ThemeChipsRow(conv: ConvSearchState, c: ChatColors, modifier: Modifier = Modifier) {
-    val chips = remember(conv.selectedThemes, conv.themeCounts) { themeChips(conv.selectedThemes, conv.themeCounts) }
-    val selectedCount = conv.selectedThemes.size
-    // The note hides itself after a few seconds; each refused press restarts the wait.
+internal fun ChipFilters(conv: ConvSearchState, c: ChatColors, modifier: Modifier = Modifier) {
+    // The notes hide themselves after a few seconds; each refused press restarts the wait.
     LaunchedEffect(conv.capNoteSeq) {
         if (conv.capNote) {
             delay(CAP_NOTE_MS)
             conv.dismissCapNote()
         }
     }
-    Column(modifier) {
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        ) {
-            items(chips.take(selectedCount), key = { "on:" + it.name.lowercase() }) { ThemeChipView(it, c) { conv.pressTheme(it.name) } }
-            if (selectedCount > 0) item(key = "clear") { ClearThemesChip(c, conv::clearThemes) }
-            items(chips.drop(selectedCount), key = { "off:" + it.name.lowercase() }) { ThemeChipView(it, c) { conv.pressTheme(it.name) } }
+    LaunchedEffect(conv.tags.capNoteSeq) {
+        if (conv.tags.capNote) {
+            delay(CAP_NOTE_MS)
+            conv.tags.dismissCapNote()
         }
+    }
+    // 8 dp above and below the pair; none between the rows, whose 48 dp touch targets already leave 16 dp between chips.
+    Column(modifier.padding(vertical = 8.dp)) {
+        if (tagRowShown(conv)) TagChipsRow(conv, c)
+        if (themeRowShown(conv)) ThemeChipsRow(conv, c)
         if (conv.filtering) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.inBg)
-        if (conv.capNote) {
-            Text(
-                THEME_CAP_NOTE,
-                style = chatMetaStyle(c.meta),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+        if (conv.tags.capNote) FilterNote(TAG_CAP_NOTE, c)
+        if (conv.tags.goneNote) FilterNote(TAG_GONE_NOTE, c)
+        if (conv.capNote) FilterNote(THEME_CAP_NOTE, c)
+    }
+}
+
+/** A short note under the rows, announced politely. */
+@Composable
+private fun FilterNote(text: String, c: ChatColors) {
+    Text(
+        text,
+        style = chatMetaStyle(c.meta),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** A row's first item: its name, quiet and not interactive; it scrolls away with the row. */
+@Composable
+internal fun RowLabel(text: String, c: ChatColors) {
+    Text(text, style = chatMetaStyle(c.meta))
+}
+
+/** The theme chips: "Themes", the selected themes, Clear, then the rest, in one scrolling row. */
+@Composable
+private fun ThemeChipsRow(conv: ConvSearchState, c: ChatColors) {
+    val chips = remember(conv.selectedThemes, conv.themeCounts) { themeChips(conv.selectedThemes, conv.themeCounts) }
+    val selectedCount = conv.selectedThemes.size
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        item(key = "label") { RowLabel("Themes", c) }
+        items(chips.take(selectedCount), key = { "on:" + it.name.lowercase() }) { ThemeChipView(it, c) { conv.pressTheme(it.name) } }
+        if (selectedCount > 0) item(key = "clear") { ClearChip("Clear themes", c, conv::clearThemes) }
+        items(chips.drop(selectedCount), key = { "off:" + it.name.lowercase() }) { ThemeChipView(it, c) { conv.pressTheme(it.name) } }
     }
 }
 
@@ -99,29 +127,38 @@ private fun ThemeChipView(chip: ThemeChip, c: ChatColors, onClick: () -> Unit) {
         leadingIcon = if (chip.selected) {
             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
         } else null,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = c.inBg,
-            labelColor = c.ink,
-            selectedContainerColor = c.accent.copy(alpha = 0.3f),
-            selectedLabelColor = c.ink,
-            selectedLeadingIconColor = c.ink,
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = chip.selected,
-            borderColor = c.hairline,
-            selectedBorderColor = c.accent,
-        ),
+        colors = filterChipColorsFor(c),
+        border = filterChipBorderFor(c, chip.selected),
     )
 }
 
-/** "Clear" between the selected chips and the rest. */
+/** The colours every filter chip shares: the accent is for selected chips only. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClearThemesChip(c: ChatColors, onClick: () -> Unit) {
+internal fun filterChipColorsFor(c: ChatColors) = FilterChipDefaults.filterChipColors(
+    containerColor = c.inBg,
+    labelColor = c.ink,
+    selectedContainerColor = c.accent.copy(alpha = 0.3f),
+    selectedLabelColor = c.ink,
+    selectedLeadingIconColor = c.ink,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun filterChipBorderFor(c: ChatColors, selected: Boolean) = FilterChipDefaults.filterChipBorder(
+    enabled = true,
+    selected = selected,
+    borderColor = c.hairline,
+    selectedBorderColor = c.accent,
+)
+
+/** "Clear" between the selected chips and the rest; a screen reader says [description] ("Clear themes" / "Clear tags"). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ClearChip(description: String, c: ChatColors, onClick: () -> Unit) {
     AssistChip(
         onClick = onClick,
-        modifier = Modifier.semantics { contentDescription = "Clear themes" },
+        modifier = Modifier.semantics { contentDescription = description },
         label = { Text("Clear", modifier = Modifier.clearAndSetSemantics { }) },
         colors = AssistChipDefaults.assistChipColors(containerColor = c.inBg, labelColor = c.ink),
         border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = c.hairline),

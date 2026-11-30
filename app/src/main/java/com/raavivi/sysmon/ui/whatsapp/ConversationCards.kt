@@ -77,8 +77,8 @@ internal fun ConversationResults(vm: WhatsAppViewModel, c: ChatColors, modifier:
     val reduced = rememberReducedMotion()
     val hideKeyboard = rememberHideKeyboard()
     Column(modifier) {
-        // Directly above the results: the theme chips (the list below stays while a filtered search runs).
-        if (s.query.isNotBlank() && themeRowShown(conv)) ThemeChipsRow(conv, c)
+        // Directly above the results: the tag and theme chips (the list below stays while a filtered search runs).
+        if (s.query.isNotBlank() && (tagRowShown(conv) || themeRowShown(conv))) ChipFilters(conv, c)
         // Pinned like the chips (not in the list): what Deep read from the query stays in view while the results scroll.
         if (s.query.isNotBlank() && conv.deepReply) ReadAsBlock(conv, c)
         Box(Modifier.weight(1f)) {
@@ -93,11 +93,18 @@ internal fun ConversationResults(vm: WhatsAppViewModel, c: ChatColors, modifier:
                     val text = conv.error ?: SEARCH_FAILED
                     ScrollingState { SearchError(text, c, onRetry = if (isRetryableSearchError(text)) s::submit else null) }
                 }
-                conv.results.isEmpty() && conv.yourCards.isEmpty() && conv.selectedThemes.isNotEmpty() -> ScrollingState {
+                conv.results.isEmpty() && conv.yourCards.isEmpty() && (conv.selectedThemes.isNotEmpty() || conv.tags.selected.isNotEmpty()) -> ScrollingState {
                     // The next step, not a dead end: with a filter on, an empty answer offers to take it off.
-                    SearchEmpty("No conversations with these themes", "", c) {
-                        TextButton(onClick = conv::clearThemes, modifier = Modifier.heightIn(min = 48.dp)) {
-                            Text("Clear themes", style = chatSecondaryStyle(c.accent, FontWeight.SemiBold))
+                    val withThemes = conv.selectedThemes.isNotEmpty()
+                    val withTags = conv.tags.selected.isNotEmpty()
+                    val (title, button, action) = when {
+                        withThemes && withTags -> Triple("No conversations match these filters", "Clear filters", conv::clearFilters)
+                        withTags -> Triple("No conversations in these tags", "Clear tags", conv::clearTags)
+                        else -> Triple("No conversations with these themes", "Clear themes", conv::clearThemes)
+                    }
+                    SearchEmpty(title, "", c) {
+                        TextButton(onClick = action, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(button, style = chatSecondaryStyle(c.accent, FontWeight.SemiBold))
                         }
                     }
                 }
