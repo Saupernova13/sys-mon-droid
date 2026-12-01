@@ -14,8 +14,8 @@ android {
         applicationId = "com.raavivi.sysmon"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.36.1"
+        versionCode = 45
+        versionName = "0.37.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

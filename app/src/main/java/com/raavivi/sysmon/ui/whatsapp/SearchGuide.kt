@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 
 private val GuideIcons: List<ImageVector> = listOf(Icons.Filled.ChatBubbleOutline, Icons.Filled.Search, Icons.Filled.TouchApp, Icons.Filled.ThumbUp)
 private val TagsGuideIcons: List<ImageVector> = listOf(Icons.Filled.Sell, Icons.Filled.Tune, Icons.Filled.SwapVert, Icons.Filled.TouchApp)
+private val AskGuideIcons: List<ImageVector> = listOf(Icons.Filled.ChatBubbleOutline, Icons.Filled.SwapVert, Icons.Filled.TouchApp)
 
 /**
  * How to search in [mode]: Conversations gets four rows (icon, a line, a hint) and example queries that run
@@ -71,6 +72,17 @@ internal fun SearchGuide(mode: SearchMode, c: ChatColors, onExample: (String) ->
                 Text("Try", style = chatMetaStyle(c.meta).copy(fontWeight = FontWeight.SemiBold))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (q in ConversationExamples) SearchPill(q, on = false, c = c, onClick = { onExample(q) })
+                }
+            }
+        } else if (mode == SearchMode.ASK) {
+            AskGuide.forEachIndexed { i, row ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(AskGuideIcons[i], contentDescription = null, tint = c.meta, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(row.title, style = chatSecondaryStyle(c.ink, FontWeight.SemiBold))
+                        Text(row.hint, style = chatSecondaryStyle(c.meta))
+                    }
                 }
             }
         } else if (mode == SearchMode.TAGS) {

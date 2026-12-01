@@ -1,5 +1,9 @@
 package com.raavivi.sysmon.core.data.whatsapp
 
+import com.raavivi.sysmon.core.model.WaAskEnvelope
+import com.raavivi.sysmon.core.model.WaAskJob
+import com.raavivi.sysmon.core.model.WaAskReq
+import com.raavivi.sysmon.core.model.WaAskStatus
 import com.raavivi.sysmon.core.model.WaAvatarsRefreshReq
 import com.raavivi.sysmon.core.model.WaAvatarsRefreshResponse
 import com.raavivi.sysmon.core.model.WaChat
@@ -224,6 +228,15 @@ class HttpWhatsAppRepository(private val api: ApiProvider) : WhatsAppRepository 
     override suspend fun chatSearchTagSuggest(cat: String, q: String, limit: Int): ApiResult<WaTagSuggestResponse> =
         safeCall { api.api.waChatSearchTagSuggest(cat.ifBlank { null }, q.ifBlank { null }, limit) }
 
+    override suspend fun askStatus(): AskReply<WaAskStatus> = askCall { api.api.waAskStatus() }
+
+    override suspend fun askStart(question: String): AskReply<WaAskJob> =
+        askCall { api.api.waAskStart(WaAskReq(question)) }.jobOf()
+
+    override suspend fun askJob(id: Long): AskReply<WaAskJob> = askCall { api.api.waAskJob(id) }.jobOf()
+
+    override suspend fun askCancel(id: Long): AskReply<WaAskJob> = askCall { api.api.waAskCancel(id) }.jobOf()
+
     override fun mediaUrl(chat: String, id: String, thumb: Boolean): String =
         api.whatsappMediaUrl(chat, id, thumb)
 
@@ -243,6 +256,12 @@ class HttpWhatsAppRepository(private val api: ApiProvider) : WhatsAppRepository 
         })
         awaitClose { socket.cancel() }
     }.buffer(Channel.UNLIMITED)
+}
+
+/** The envelope's job; an envelope without one is a failed call, not a job. */
+internal fun AskReply<WaAskEnvelope>.jobOf(): AskReply<WaAskJob> = when (this) {
+    is AskReply.Ok -> value.job?.let { AskReply.Ok(it) } ?: AskReply.Err(AskError.Failed("Empty response"))
+    is AskReply.Err -> this
 }
 
 /** A live frame as a message, or null when it is not a JSON object. */

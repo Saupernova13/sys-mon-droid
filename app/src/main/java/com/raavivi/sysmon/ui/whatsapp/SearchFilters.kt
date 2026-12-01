@@ -5,8 +5,8 @@ package com.raavivi.sysmon.ui.whatsapp
  * the "Filters" pill) and the compact chips for the selected tags. No UI here.
  */
 
-/** Conversations has no filters; Messages has its chips, Tags its category and refinements. */
-fun modeHasFilters(mode: SearchMode): Boolean = mode != SearchMode.CONVERSATIONS
+/** Conversations and Ask have no filters; Messages has its chips, Tags its category and refinements. */
+fun modeHasFilters(mode: SearchMode): Boolean = mode != SearchMode.CONVERSATIONS && mode != SearchMode.ASK
 
 /** Messages filters set: the sender chip and the type chip (0 to 2). */
 fun messageFilterCount(sel: ChipSel): Int = listOfNotNull(sel.sender, sel.media).size
@@ -16,7 +16,7 @@ fun tagsFilterCount(f: TagFilters, cat: String): Int = filterCount(f) + if (cat.
 
 /** How many filters [mode] has set, for the badge. */
 fun activeFilterCount(mode: SearchMode, chips: ChipSel, tagFilters: TagFilters, tagCat: String): Int = when (mode) {
-    SearchMode.CONVERSATIONS -> 0
+    SearchMode.CONVERSATIONS, SearchMode.ASK -> 0
     SearchMode.MESSAGES -> messageFilterCount(chips)
     SearchMode.TAGS -> tagsFilterCount(tagFilters, tagCat)
 }

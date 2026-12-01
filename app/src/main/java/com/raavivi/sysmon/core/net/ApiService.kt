@@ -100,6 +100,9 @@ import com.raavivi.sysmon.core.model.WaCardSettings
 import com.raavivi.sysmon.core.model.WaCardSettingsPatch
 import com.raavivi.sysmon.core.model.WaManualCardReq
 import com.raavivi.sysmon.core.model.WaManualJob
+import com.raavivi.sysmon.core.model.WaAskEnvelope
+import com.raavivi.sysmon.core.model.WaAskReq
+import com.raavivi.sysmon.core.model.WaAskStatus
 import com.raavivi.sysmon.core.model.WaManualJobResponse
 import com.raavivi.sysmon.core.model.WaChatSearchResponse
 import com.raavivi.sysmon.core.model.WaChatSearchStatus
@@ -585,6 +588,19 @@ interface ApiService {
     /** A result's full topic card by its card id (a tag result whose topic node is gone); 404 when it has none. */
     @GET("api/whatsapp/chat-search/card")
     suspend fun waChatSearchCardById(@Query("card") card: Long): WaCardDetail
+
+    /** Ask (#316). [Response]s, so an error body (a 409's running job, a 400's reason) is read in one place; the question is only ever in the POST body. */
+    @GET("api/whatsapp/chat-search/ask")
+    suspend fun waAskStatus(): Response<WaAskStatus>
+
+    @POST("api/whatsapp/chat-search/ask")
+    suspend fun waAskStart(@Body body: WaAskReq): Response<WaAskEnvelope>
+
+    @GET("api/whatsapp/chat-search/ask/{id}")
+    suspend fun waAskJob(@Path("id") id: Long): Response<WaAskEnvelope>
+
+    @DELETE("api/whatsapp/chat-search/ask/{id}")
+    suspend fun waAskCancel(@Path("id") id: Long): Response<WaAskEnvelope>
 
     /** Ask for a card over picked messages; 202 with the job. Failures carry a status and the envelope's `code`. */
     @POST("api/whatsapp/chat-search/cards/manual")

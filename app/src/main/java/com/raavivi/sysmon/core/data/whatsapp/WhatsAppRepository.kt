@@ -17,6 +17,8 @@ import com.raavivi.sysmon.core.model.WaTagsReq
 import com.raavivi.sysmon.core.model.WaTagsResponse
 import com.raavivi.sysmon.core.model.WaSearchResponse
 import com.raavivi.sysmon.core.model.WaSimilarResponse
+import com.raavivi.sysmon.core.model.WaAskJob
+import com.raavivi.sysmon.core.model.WaAskStatus
 import com.raavivi.sysmon.core.model.WaStatus
 import com.raavivi.sysmon.core.model.WaTimelineDay
 import com.raavivi.sysmon.core.net.ApiResult
@@ -131,6 +133,20 @@ interface WhatsAppRepository {
 
     /** Tag type-ahead for [q] (blank = the most used), within category [cat] (blank = all). */
     suspend fun chatSearchTagSuggest(cat: String, q: String, limit: Int): ApiResult<WaTagSuggestResponse>
+
+    // -- Ask (#316). The question and the answer are chat text: never logged, never in a URL. ----------------
+
+    /** Whether a model is configured, and the current job. A 404 "chat search is off" is [AskError.Off]. */
+    suspend fun askStatus(): AskReply<WaAskStatus>
+
+    /** Start a job for [question] (1 to 500 characters); the typed errors are in [AskError]. */
+    suspend fun askStart(question: String): AskReply<WaAskJob>
+
+    /** One job; [AskError.Gone] when it is unknown or expired. */
+    suspend fun askJob(id: Long): AskReply<WaAskJob>
+
+    /** Cancel a job; a finished one is returned unchanged. */
+    suspend fun askCancel(id: Long): AskReply<WaAskJob>
 
     fun mediaUrl(chat: String, id: String, thumb: Boolean = false): String
     fun avatarUrl(jid: String): String

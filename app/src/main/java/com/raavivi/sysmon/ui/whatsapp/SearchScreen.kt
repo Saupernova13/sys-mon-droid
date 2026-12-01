@@ -35,12 +35,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -61,13 +65,19 @@ internal fun SearchScreen(vm: WhatsAppViewModel, onOpenCardSettings: () -> Unit 
     val busy = when (s.mode) {
         SearchMode.CONVERSATIONS -> s.conv.phase
         SearchMode.MESSAGES -> s.messages.phase
-        SearchMode.TAGS -> SearchPhase.DONE
+        SearchMode.TAGS, SearchMode.ASK -> SearchPhase.DONE
     }
     var filtersOpen by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
     val tagsMode = s.mode == SearchMode.TAGS
-    val loading = if (tagsMode) s.tags.phase == TagsPhase.LOADING
-    else s.query.isNotBlank() && (busy == SearchPhase.LOADING || busy == SearchPhase.IDLE)
+    val askMode = s.mode == SearchMode.ASK
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val loading = when {
+        tagsMode -> s.tags.phase == TagsPhase.LOADING
+        askMode -> isWorking(s.ask.job)
+        else -> s.query.isNotBlank() && (busy == SearchPhase.LOADING || busy == SearchPhase.IDLE)
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { s.closeView() }, modifier = Modifier.size(48.dp)) {
@@ -82,21 +92,42 @@ internal fun SearchScreen(vm: WhatsAppViewModel, onOpenCardSettings: () -> Unit 
                     SearchMode.CONVERSATIONS -> "Search conversations"
                     SearchMode.MESSAGES -> "Search messages"
                     SearchMode.TAGS -> "Find a tag"
+                    SearchMode.ASK -> ASK_PLACEHOLDER
                 },
                 onSearch = s::submit,
                 // Tags opens on its browse lists: the keyboard comes when the field is tapped.
                 autoFocus = !tagsMode && s.query.isEmpty(),
+                send = askMode,
+                focusRequester = field,
+                trailing = if (askMode) {
+                    { AskSendButton(enabled = s.query.isNotBlank() && !isWorking(s.ask.job), c = c, onClick = { keyboard?.hide(); s.submit() }) }
+                } else null,
             )
             HelpButton(c) { s.openGuide() }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth(), color = c.accent, trackColor = c.inBg)
         vm.message?.let { Toast(it) }
         if (s.modes.isNotEmpty()) ModeSwitch(s, c)
+        // Why the mode changed under the user (Ask had no model): until they pick another.
+        s.modeNote?.let { InfoBanner(it, c, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         SearchControls(s, c, onFilters = { filtersOpen = true }, onStatus = { statusOpen = true })
         when (s.mode) {
             SearchMode.CONVERSATIONS -> ConversationResults(vm, c, Modifier.weight(1f))
             SearchMode.MESSAGES -> MessageResults(vm, c, Modifier.weight(1f))
             SearchMode.TAGS -> TagsResults(vm, c, Modifier.weight(1f))
+            SearchMode.ASK -> AskResults(
+                vm, c,
+                onAskAnother = {
+                    s.clearQuestion()
+                    field.requestFocus()
+                    keyboard?.show()
+                },
+                onFill = {
+                    s.onQueryChange(it)
+                    field.requestFocus()
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
     }
     if (filtersOpen) SearchFiltersSheet(s, c) { filtersOpen = false }
@@ -131,20 +162,33 @@ private fun modeLabel(m: SearchMode): String = when (m) {
     SearchMode.CONVERSATIONS -> "Conversations"
     SearchMode.MESSAGES -> "Messages"
     SearchMode.TAGS -> "Tags"
+    SearchMode.ASK -> "Ask"
 }
 
-/** Conversations | Messages | Tags (those on offer) as a Material3 segmented control directly under the field. */
+/** With this many segments the row is 82 dp a segment on a 360 dp screen: Conversations gets a short label and the check icon goes. */
+private const val COMPACT_SWITCH_FROM = 4
+
+/**
+ * Conversations | Ask | Messages | Tags (those on offer) as a Material3 segmented control directly under the
+ * field. With four, the selected segment shows no check icon (its accent fill and weight already say it) and
+ * Conversations reads "Convos" (a screen reader still says "Conversations").
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ModeSwitch(s: WhatsAppSearch, c: ChatColors) {
-    val modes = s.modes.map { it to modeLabel(it) }
+    val compact = s.modes.size >= COMPACT_SWITCH_FROM
+    val modes = s.modes.map { it to if (compact && it == SearchMode.CONVERSATIONS) "Convos" else modeLabel(it) }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         modes.forEachIndexed { i, (mode, label) ->
             SegmentedButton(
                 selected = s.mode == mode,
                 onClick = { s.setMode(mode) },
                 shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                modifier = Modifier.heightIn(min = 48.dp),
+                modifier = Modifier.heightIn(min = 48.dp).then(
+                    // A short label still reads in full to a screen reader.
+                    if (label != modeLabel(mode)) Modifier.semantics { contentDescription = modeLabel(mode) } else Modifier,
+                ),
+                icon = if (compact) ({}) else ({ SegmentedButtonDefaults.Icon(active = s.mode == mode) }),
                 colors = SegmentedButtonDefaults.colors(
                     activeContainerColor = c.accent.copy(alpha = 0.3f),
                     activeContentColor = c.ink,
@@ -153,7 +197,16 @@ private fun ModeSwitch(s: WhatsAppSearch, c: ChatColors) {
                     inactiveContentColor = c.ink,
                     inactiveBorderColor = c.hairline,
                 ),
-                label = { Text(label, style = chatSecondaryStyle(c.ink, if (s.mode == mode) FontWeight.SemiBold else FontWeight.Normal)) },
+                label = {
+                    Text(
+                        label,
+                        style = chatSecondaryStyle(c.ink, if (s.mode == mode) FontWeight.SemiBold else FontWeight.Normal),
+                        // One line even when a label is a hair wider than its segment's 12 dp padding allows.
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible,
+                    )
+                },
             )
         }
     }
