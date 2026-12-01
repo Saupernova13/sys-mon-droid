@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Clock
 
 /** Recent queries kept for the empty Search view. */
 const val MAX_RECENT = 8
@@ -58,6 +59,7 @@ class WhatsAppSearch(
     showHit: (WaSearchRow) -> Unit,
     onMessage: (String) -> Unit,
     private val modePrefs: SearchModePrefs = SearchModePrefs.None,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     /** The Search view is showing (or a conversation opened from it is, and Back returns to it). */
     var open by mutableStateOf(false)
@@ -92,7 +94,7 @@ class WhatsAppSearch(
     /** Where each mode's list was scrolled to, so coming back lands on the same result. */
     val scroll = SearchScrollMemory()
 
-    val messages = MessageSearchState(repo, scope)
+    val messages = MessageSearchState(repo, scope, clock)
     val conv = ConvSearchState(repo, scope, onMessage, onStatusRead = { reconcile() }, prefs = modePrefs)
     val inChat = InChatSearchState(repo, scope, currentChat, showHit)
     val tags = TagsSearchState(repo, scope) { reconcile() }
@@ -277,6 +279,13 @@ class WhatsAppSearch(
 
     fun pressChip(chip: SearchChip?) {
         messages.press(chip)
+        debounce?.cancel()
+        runQuery()
+    }
+
+    /** Choose the Messages date filter and run the query again. */
+    fun pressDate(sel: DateSel) {
+        messages.pressDate(sel)
         debounce?.cancel()
         runQuery()
     }

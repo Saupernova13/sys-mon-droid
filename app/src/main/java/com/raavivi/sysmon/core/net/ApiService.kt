@@ -536,6 +536,8 @@ interface ApiService {
         @Query("chat") chat: String? = null,
         @Query("from_me") fromMe: Boolean? = null,
         @Query("media") media: String? = null,
+        @Query("since") since: Long? = null,
+        @Query("until") until: Long? = null,
         @Query("limit") limit: Int = 50,
         @Query("offset") offset: Int? = null,
     ): WaSearchResponse

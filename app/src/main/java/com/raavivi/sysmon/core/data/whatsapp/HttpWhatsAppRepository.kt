@@ -154,8 +154,12 @@ class HttpWhatsAppRepository(private val api: ApiProvider) : WhatsAppRepository 
         media: String?,
         limit: Int,
         offset: Int?,
+        since: Long?,
+        until: Long?,
     ): ApiResult<WaSearchResponse> =
-        safeCall { api.api.waSearch(q = q, chat = chat, fromMe = fromMe, media = media, limit = limit, offset = offset) }
+        safeCall {
+            api.api.waSearch(q = q, chat = chat, fromMe = fromMe, media = media, since = since, until = until, limit = limit, offset = offset)
+        }
 
     override suspend fun searchDays(q: String, chat: String): ApiResult<List<WaTimelineDay>> =
         safeCall { api.api.waSearchDays(q = q, chat = chat) }.mapOk { it.days }

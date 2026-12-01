@@ -30,7 +30,9 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +40,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
@@ -153,8 +157,69 @@ private fun MessageFiltersSheet(s: WhatsAppSearch, c: ChatColors, onDismiss: () 
                 }
             }
         }
+        FilterSection("When", c) { WhenPills(s, c) }
     }
 }
+
+/** The presets and "Pick dates" of the When section; a picked range replaces "Pick dates" with its own label. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhenPills(s: WhatsAppSearch, c: ChatColors) {
+    val date = s.messages.chips.date
+    var picking by remember { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchPill(dateLabel(DateSel.Any), date == DateSel.Any, c, { s.pressDate(DateSel.Any) })
+        for (p in DatePreset.entries) {
+            val preset = DateSel.Preset(p)
+            SearchPill(dateLabel(preset), date == preset, c, { s.pressDate(preset) })
+        }
+        SearchPill(if (date is DateSel.Range) dateLabel(date) else "Pick dates", date is DateSel.Range, c, { picking = true })
+    }
+    if (picking) {
+        DateRangeDialog(
+            current = date as? DateSel.Range,
+            c = c,
+            onApply = { s.pressDate(it); picking = false },
+            onCancel = { picking = false },
+        )
+    }
+}
+
+/** The date range dialog: no future days, "OK" applies a full range (a single day is a range of one), "Cancel" leaves it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateRangeDialog(current: DateSel.Range?, c: ChatColors, onApply: (DateSel.Range) -> Unit, onCancel: () -> Unit) {
+    val today = remember { LocalDate.now() }
+    val todayMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = current?.start?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+        initialSelectedEndDateMillis = current?.end?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayMillis
+            override fun isSelectableYear(year: Int): Boolean = year <= today.year
+        },
+    )
+    val start = state.selectedStartDateMillis
+    val end = state.selectedEndDateMillis ?: start
+    DatePickerDialog(
+        onDismissRequest = onCancel,
+        confirmButton = {
+            TextButton(
+                enabled = start != null && end != null,
+                onClick = {
+                    if (start != null && end != null) onApply(DateSel.Range(utcDay(start), utcDay(end)))
+                },
+            ) { Text("OK") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+        colors = DatePickerDefaults.colors(containerColor = c.wall),
+    ) {
+        DateRangePicker(state, colors = DatePickerDefaults.colors(containerColor = c.wall, titleContentColor = c.ink, headlineContentColor = c.ink, selectedDayContainerColor = c.accent, selectedDayContentColor = c.onAccent, todayContentColor = c.accent, todayDateBorderColor = c.accent))
+    }
+}
+
+/** The calendar day a date picker's UTC-midnight millis stand for. */
+private fun utcDay(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
 
 /**
  * Tags: what a tap adds, the selected tags (tap a chip to move it between the groups, its x to drop it), the

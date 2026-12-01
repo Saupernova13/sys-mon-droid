@@ -78,6 +78,8 @@ interface WhatsAppRepository {
         media: String? = null,
         limit: Int,
         offset: Int? = null,
+        since: Long? = null,
+        until: Long? = null,
     ): ApiResult<WaSearchResponse>
 
     /** The days of [chat] that have hits for [q], for marking the scrubber. */

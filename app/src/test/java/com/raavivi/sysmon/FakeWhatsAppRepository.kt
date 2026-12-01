@@ -45,7 +45,7 @@ data class Edited(val chat: String, val id: String, val message: String)
 data class PinCall(val chat: String, val pinned: Boolean)
 
 /** One recorded `search` request. */
-data class SearchCall(val q: String, val chat: String?, val fromMe: Boolean?, val media: String?, val limit: Int, val offset: Int?)
+data class SearchCall(val q: String, val chat: String?, val fromMe: Boolean?, val media: String?, val limit: Int, val offset: Int?, val since: Long? = null, val until: Long? = null)
 
 /**
  * Scriptable in-memory [WhatsAppRepository]: set the `*Result` properties (or [messagesResponder]) before
@@ -258,8 +258,10 @@ class FakeWhatsAppRepository : WhatsAppRepository {
         media: String?,
         limit: Int,
         offset: Int?,
+        since: Long?,
+        until: Long?,
     ): ApiResult<WaSearchResponse> {
-        val call = SearchCall(q, chat, fromMe, media, limit, offset)
+        val call = SearchCall(q, chat, fromMe, media, limit, offset, since, until)
         searchCalls += call
         searchGate?.await()
         return searchResponder(call)
