@@ -70,9 +70,9 @@ enum class SearchChip(val group: ChipGroup, val value: String, val label: String
 
 enum class ChipGroup { SENDER, MEDIA }
 
-/** Which sender and which type chip are on (null: none). */
-data class ChipSel(val sender: SearchChip? = null, val media: SearchChip? = null) {
-    val none: Boolean get() = sender == null && media == null
+/** Which sender and which type chip are on (null: none), and the date filter ([DateSel.Any]: none). */
+data class ChipSel(val sender: SearchChip? = null, val media: SearchChip? = null, val date: DateSel = DateSel.Any) {
+    val none: Boolean get() = sender == null && media == null && date == DateSel.Any
     fun isOn(chip: SearchChip): Boolean = sender == chip || media == chip
 }
 
@@ -84,12 +84,20 @@ fun pressChip(sel: ChipSel, chip: SearchChip?): ChipSel = when {
 }
 
 /** The API filter params of a chip selection. */
-data class ChipFilters(val fromMe: Boolean?, val media: String?)
+data class ChipFilters(val fromMe: Boolean?, val media: String?, val since: Long? = null, val until: Long? = null)
 
-fun chipFilters(sel: ChipSel): ChipFilters = ChipFilters(
-    fromMe = when (sel.sender) { SearchChip.MINE -> true; SearchChip.THEIRS -> false; else -> null },
-    media = sel.media?.value,
-)
+/** The selection after choosing [date]; the sender and type chips stay as they are. */
+fun withDate(sel: ChipSel, date: DateSel): ChipSel = sel.copy(date = date)
+
+fun chipFilters(sel: ChipSel, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): ChipFilters {
+    val window = dateWindow(sel.date, now, zone)
+    return ChipFilters(
+        fromMe = when (sel.sender) { SearchChip.MINE -> true; SearchChip.THEIRS -> false; else -> null },
+        media = sel.media?.value,
+        since = window?.first,
+        until = window?.second,
+    )
+}
 
 // -- the in-chat counter and stepping -------------------------------------------------------------
 

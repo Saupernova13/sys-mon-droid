@@ -8,8 +8,9 @@ package com.raavivi.sysmon.ui.whatsapp
 /** Conversations and Ask have no filters; Messages has its chips, Tags its category and refinements. */
 fun modeHasFilters(mode: SearchMode): Boolean = mode != SearchMode.CONVERSATIONS && mode != SearchMode.ASK
 
-/** Messages filters set: the sender chip and the type chip (0 to 2). */
-fun messageFilterCount(sel: ChipSel): Int = listOfNotNull(sel.sender, sel.media).size
+/** Messages filters set: the sender chip, the type chip and the date (0 to 3). */
+fun messageFilterCount(sel: ChipSel): Int =
+    listOfNotNull(sel.sender, sel.media).size + if (sel.date == DateSel.Any) 0 else 1
 
 /** Tags filters set: the sheet's refinements plus the category when one is chosen. */
 fun tagsFilterCount(f: TagFilters, cat: String): Int = filterCount(f) + if (cat.isNotBlank()) 1 else 0
