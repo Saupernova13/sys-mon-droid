@@ -83,8 +83,8 @@ internal fun SearchFiltersSheet(s: WhatsAppSearch, c: ChatColors, onDismiss: () 
     when (s.mode) {
         SearchMode.MESSAGES -> MessageFiltersSheet(s, c, onDismiss)
         SearchMode.TAGS -> TagsFiltersSheet(s, c, onDismiss)
-        // Conversations has none; a mode change under an open sheet closes it.
-        SearchMode.CONVERSATIONS -> LaunchedEffect(Unit) { onDismiss() }
+        // Conversations and Ask have none; a mode change under an open sheet closes it.
+        SearchMode.CONVERSATIONS, SearchMode.ASK -> LaunchedEffect(Unit) { onDismiss() }
     }
 }
 

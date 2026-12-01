@@ -1,8 +1,11 @@
 package com.raavivi.sysmon
 
+import com.raavivi.sysmon.core.data.whatsapp.AskReply
 import com.raavivi.sysmon.core.data.whatsapp.UploadFile
 import com.raavivi.sysmon.core.data.whatsapp.UploadSource
 import com.raavivi.sysmon.core.data.whatsapp.WhatsAppRepository
+import com.raavivi.sysmon.core.model.WaAskJob
+import com.raavivi.sysmon.core.model.WaAskStatus
 import com.raavivi.sysmon.core.model.WaAvatarsRefreshResponse
 import com.raavivi.sysmon.core.model.WaChat
 import com.raavivi.sysmon.core.model.WaCardDetail
@@ -413,6 +416,48 @@ class FakeWhatsAppRepository : WhatsAppRepository {
         suggestCalls += Triple(cat, q, limit)
         val answer = suggestResult
         suggestGate?.await()
+        return answer
+    }
+
+    /** What `askStatus()` answers; Ask is off unless a test turns it on, so every other test is unchanged. */
+    var askStatusResult: AskReply<WaAskStatus> = AskReply.Ok(WaAskStatus(available = false))
+    var askStartResult: AskReply<WaAskJob> = AskReply.Ok(WaAskJob(id = 1, state = "starting"))
+
+    /** Answers each `askJob()` read; defaults to a job that is still running. */
+    var askJobResponder: (Long) -> AskReply<WaAskJob> = { AskReply.Ok(WaAskJob(id = it, state = "running")) }
+    var askCancelResult: AskReply<WaAskJob> = AskReply.Ok(WaAskJob(id = 1, state = "cancelled", cancelRequested = true))
+    val askStatusCalls = mutableListOf<Unit>()
+    val askQuestions = mutableListOf<String>()
+    val askJobReads = mutableListOf<Long>()
+    val askCancels = mutableListOf<Long>()
+
+    override suspend fun askStatus(): AskReply<WaAskStatus> {
+        askStatusCalls += Unit
+        return askStatusResult
+    }
+
+    /** When set, `askStart()` parks on it (after recording the question and taking its answer) until completed. */
+    var askStartGate: CompletableDeferred<Unit>? = null
+
+    /** When set, `askCancel()` parks on it (after recording the id) until completed. */
+    var askCancelGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun askStart(question: String): AskReply<WaAskJob> {
+        askQuestions += question
+        val answer = askStartResult
+        askStartGate?.await()
+        return answer
+    }
+
+    override suspend fun askJob(id: Long): AskReply<WaAskJob> {
+        askJobReads += id
+        return askJobResponder(id)
+    }
+
+    override suspend fun askCancel(id: Long): AskReply<WaAskJob> {
+        askCancels += id
+        val answer = askCancelResult
+        askCancelGate?.await()
         return answer
     }
 

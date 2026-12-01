@@ -59,7 +59,7 @@ internal const val DEGRADED_NOTE = "Word matches only — meaning search is off"
 
 /** A centred icon, a value-first line and a hint: the shape of every empty and guidance state. */
 @Composable
-private fun CenteredNote(icon: ImageVector, title: String, hint: String, c: ChatColors, tint: androidx.compose.ui.graphics.Color = c.meta, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) {
+internal fun CenteredNote(icon: ImageVector, title: String, hint: String, c: ChatColors, tint: androidx.compose.ui.graphics.Color = c.meta, modifier: Modifier = Modifier, extra: @Composable () -> Unit = {}) {
     Column(
         modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

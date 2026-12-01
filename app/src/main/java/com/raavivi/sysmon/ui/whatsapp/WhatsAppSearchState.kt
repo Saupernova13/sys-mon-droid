@@ -37,6 +37,7 @@ val SearchMode.key: String get() = when (this) {
     SearchMode.CONVERSATIONS -> "conv"
     SearchMode.MESSAGES -> "msgs"
     SearchMode.TAGS -> "tags"
+    SearchMode.ASK -> "ask"
 }
 
 fun searchModeOf(key: String?): SearchMode? = SearchMode.entries.firstOrNull { it.key == key }
@@ -96,6 +97,16 @@ class WhatsAppSearch(
     val inChat = InChatSearchState(repo, scope, currentChat, showHit)
     val tags = TagsSearchState(repo, scope) { reconcile() }
 
+    /** Ask: its job, its polling and whether the server has a model for it. */
+    val ask = AskState(repo, scope, onChange = { noModel ->
+        if (noModel) modeNote = ASK_UNAVAILABLE_TEXT
+        reconcile()
+    })
+
+    /** A line over the results saying why the mode changed under the user (Ask had no model), until they pick another. */
+    var modeNote by mutableStateOf<String?>(null)
+        private set
+
     /** Queries of this session, newest first. In memory only, never persisted: query text is private and backups are on. */
     var recent by mutableStateOf<List<String>>(emptyList())
         private set
@@ -116,15 +127,24 @@ class WhatsAppSearch(
     /** Tags mode is offered when chat search is on (the server says 404 when it is not). */
     val tagsAvailable: Boolean get() = conv.status?.enabled == true && !tags.off
 
+    /** Ask is offered with Conversations, when the server has a model to answer with. */
+    private val askOffered: Boolean get() = conv.available && ask.available
+
     /** The modes the switch offers, in order; none while Messages is the only one. */
     val modes: List<SearchMode> get() = buildList {
         if (conv.available) add(SearchMode.CONVERSATIONS)
+        if (askOffered) add(SearchMode.ASK)
         if (conv.available || tagsAvailable) add(SearchMode.MESSAGES)
         if (tagsAvailable) add(SearchMode.TAGS)
     }.let { if (it.size > 1) it else emptyList() }
 
-    /** The mode in force: Conversations needs chat search on with something indexed, Tags needs it on. */
+    /**
+     * The mode in force: Conversations needs chat search on with something indexed, Tags needs it on, Ask needs
+     * both and a model. A picked mode that is not on offer (a saved `ask` while the model is down) resolves to the
+     * default without being forgotten.
+     */
     val mode: SearchMode get() = when {
+        picked == SearchMode.ASK && askOffered -> SearchMode.ASK
         picked == SearchMode.TAGS && tagsAvailable -> SearchMode.TAGS
         conv.available -> if (picked == SearchMode.MESSAGES) SearchMode.MESSAGES else SearchMode.CONVERSATIONS
         else -> SearchMode.MESSAGES
@@ -142,10 +162,11 @@ class WhatsAppSearch(
     fun openFor(text: String) {
         noteQuery(text)
         open = true
-        // A text query belongs to a text mode: leave Tags for the one that answers it.
-        if (mode == SearchMode.TAGS) picked = if (conv.available) SearchMode.CONVERSATIONS else SearchMode.MESSAGES
+        // A text query belongs to a text mode: leave Tags and Ask for the one that answers it.
+        if (mode == SearchMode.TAGS || mode == SearchMode.ASK) picked = if (conv.available) SearchMode.CONVERSATIONS else SearchMode.MESSAGES
         query = text
         debounce?.cancel()
+        syncAsk()
         if (conv.status != null) {
             runQuery()
         } else {
@@ -159,6 +180,7 @@ class WhatsAppSearch(
         debounce?.cancel()
         conv.closeCard()
         tags.closeCard()
+        modeNote = null
     }
 
     /** A result opened [jid] from this view: the chat shows "Back to results" until it is left another way. */
@@ -181,15 +203,21 @@ class WhatsAppSearch(
                 tags.chooseCat("")
                 tags.clearSelection()
             }
-            SearchMode.CONVERSATIONS -> Unit
+            SearchMode.CONVERSATIONS, SearchMode.ASK -> Unit
         }
     }
 
     /** The Search view is on screen: read the status now and keep reading while a run goes. */
-    fun viewShown() = conv.open()
+    fun viewShown() {
+        conv.open()
+        ask.viewShown()
+    }
 
     /** The Search view left the screen (closed, or a hit opened its chat): stop polling. */
-    fun viewHidden() = conv.close()
+    fun viewHidden() {
+        conv.close()
+        ask.viewHidden()
+    }
 
     fun onQueryChange(text: String) {
         if (mode == SearchMode.TAGS) {
@@ -198,16 +226,23 @@ class WhatsAppSearch(
         }
         query = text
         debounce?.cancel()
+        // Typing a question runs nothing: it is sent with the send button or the keyboard's Send key.
+        if (mode == SearchMode.ASK) return
         debounce = scope.launch {
             delay(SEARCH_DEBOUNCE_MS)
             runQuery()
         }
     }
 
-    /** Run the query now (the IME's Search key skips the debounce). */
+    /** Run the query now (the IME's Search key skips the debounce); in Ask, send the question. */
     fun submit() {
         if (mode == SearchMode.TAGS) {
             tags.submitInput()
+            return
+        }
+        if (mode == SearchMode.ASK) {
+            // The question is not a recent query: it is never kept past the screen.
+            ask.submit(query)
             return
         }
         noteQuery(query)
@@ -218,10 +253,27 @@ class WhatsAppSearch(
     fun setMode(m: SearchMode) {
         if (m !in modes) return
         picked = m
+        modeNote = null
         scope.launch { runCatching { modePrefs.save(m.key) } }
         debounce?.cancel()
+        syncAsk()
         runQuery()
     }
+
+    /** "Try a conversation search" on an answer: the same words, searched as conversations. */
+    fun askAsSearch(text: String) {
+        query = text
+        setMode(SearchMode.CONVERSATIONS)
+        noteQuery(text)
+    }
+
+    /** "Ask another": the field starts empty for the next question. */
+    fun clearQuestion() {
+        if (mode == SearchMode.ASK) query = ""
+    }
+
+    /** Polling follows the mode: it runs only while Ask is the mode in force. */
+    private fun syncAsk() = ask.setActive(mode == SearchMode.ASK)
 
     fun pressChip(chip: SearchChip?) {
         messages.press(chip)
@@ -270,11 +322,17 @@ class WhatsAppSearch(
                 messages.clear()
                 tags.start()
             }
+            // Ask has no results list to run: the job lives in [ask].
+            SearchMode.ASK -> {
+                conv.clear()
+                messages.clear()
+            }
         }
     }
 
     /** The status landed (or the feature turned out to be off): re-run a query whose mode is no longer the one it ran in. */
     private fun reconcile() {
+        syncAsk()
         if ((query.isNotBlank() || mode == SearchMode.TAGS) && mode != ranMode) runQuery()
     }
 

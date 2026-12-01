@@ -40,8 +40,14 @@ fun ChatSearchField(
     /** The IME's Search key; null keeps the plain keyboard. */
     onSearch: (() -> Unit)? = null,
     autoFocus: Boolean = false,
+    /** The IME's key is Send instead of Search (Ask: the text is a question, not a query). */
+    send: Boolean = false,
+    /** Lets the caller move focus here (Ask's "Ask another"); null keeps the field's own. */
+    focusRequester: FocusRequester? = null,
+    /** A control at the end of the pill (Ask's send button); the text gets less room, never the pill more height than it needs. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
-    val focus = remember { FocusRequester() }
+    val focus = focusRequester ?: remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     if (autoFocus) LaunchedEffect(Unit) { focus.requestFocus() }
@@ -60,13 +66,25 @@ fun ChatSearchField(
             singleLine = true,
             textStyle = chatBodyStyle(c.ink),
             cursorBrush = SolidColor(c.accent),
-            keyboardOptions = KeyboardOptions(imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Default),
+            keyboardOptions = KeyboardOptions(
+                imeAction = when {
+                    onSearch == null -> ImeAction.Default
+                    send -> ImeAction.Send
+                    else -> ImeAction.Search
+                },
+            ),
             // The Search key means "show me the results": put the keyboard away so they are not hidden behind it.
-            keyboardActions = KeyboardActions(onSearch = {
-                hideKeyboard(keyboard, focusManager)
-                onSearch?.invoke()
-            }),
-            modifier = Modifier.weight(1f).padding(vertical = 11.dp).padding(end = 14.dp).focusRequester(focus),
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    hideKeyboard(keyboard, focusManager)
+                    onSearch?.invoke()
+                },
+                onSend = {
+                    hideKeyboard(keyboard, focusManager)
+                    onSearch?.invoke()
+                },
+            ),
+            modifier = Modifier.weight(1f).padding(vertical = 11.dp).padding(end = if (trailing != null) 4.dp else 14.dp).focusRequester(focus),
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) Text(placeholder, style = chatBodyStyle(c.meta))
@@ -74,5 +92,6 @@ fun ChatSearchField(
                 }
             },
         )
+        trailing?.invoke()
     }
 }

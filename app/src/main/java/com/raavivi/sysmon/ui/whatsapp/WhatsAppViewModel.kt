@@ -275,6 +275,15 @@ class WhatsAppViewModel(
     }
 
     /**
+     * A source of an Ask answer: open its chat at the conversation's start (a message citation: at that moment)
+     * and tint the range. A citation has no message id, so the page just before the time is the way in; the
+     * "Back to results" pill returns to the answer, whose state is kept.
+     */
+    fun openCitation(t: OpenTarget) {
+        openChatAt(t.chat, searchChatName(t.chat, t.chatName), t.startTs, range = t.startTs..t.endTs)
+    }
+
+    /**
      * "Show in chat" on one of the owner's own cards: open its chat at the first picked message and tint exactly
      * the picked messages (by id). The tint is cleared when another chat opens.
      */

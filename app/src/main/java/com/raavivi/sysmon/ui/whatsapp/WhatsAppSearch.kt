@@ -33,8 +33,8 @@ const val GROUP_PREVIEW_ROWS = 3
 /** Hit pages read to find the one a Search-view tap opened (web `MAX_SEEK_PAGES`). */
 const val MAX_SEEK_PAGES = 10
 
-/** Search mode of the Search view. */
-enum class SearchMode { CONVERSATIONS, MESSAGES, TAGS }
+/** Search mode of the Search view. [ASK] asks a question in words instead of searching (no query is run for it). */
+enum class SearchMode { CONVERSATIONS, MESSAGES, TAGS, ASK }
 
 // -- grouping -------------------------------------------------------------------------------------
 
